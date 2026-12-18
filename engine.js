@@ -135,7 +135,8 @@
 
   /* ---------- النفي: «بدون X» / «من غير X» / «مش عايز X» ---------- */
   var NEG_KW = ['بدون', 'من غير', 'منغير', 'مش عايز', 'مش عايزه', 'مش عاوز', 'مش عاوزه',
-    'مش محتاج', 'مش محتاجه', 'مش عايزين', 'مش عاوزين', 'مش هبعت', 'بلاش', 'مفيش', 'مافيش', 'لا اريد', 'من دون'];
+    'مش محتاج', 'مش محتاجه', 'مش عايزين', 'مش عاوزين', 'مش هبعت', 'بلاش', 'مفيش', 'مافيش', 'لا اريد', 'من دون',
+    'مش', 'موش', 'غير'];
   var NEG_BOUND = {};
   ('عايز عايزه عاوز عاوزه محتاج محتاجه بس لكن بحيث كمان وبعدين بعدين او').split(' ').forEach(function (w) { NEG_BOUND[w] = 1; });
 
@@ -281,7 +282,16 @@
 
     var nText = norm(raw);
     var negs = negRanges(nText);
-    function isNeg(hit) { return !!hit && inRanges(negs, hit.idx); }
+    function isNeg(hit) {
+      if (!hit) return false;
+      var w = norm(hit.word);
+      // لو الكلمة المطابقة نفسها بادئة بنفي (زي «مش مدفوع») يبقى مش نفي
+      for (var i = 0; i < NEG_KW.length; i++) {
+        var m = norm(NEG_KW[i]);
+        if (m && w.indexOf(m) === 0) return false;
+      }
+      return inRanges(negs, hit.idx);
+    }
 
     Object.keys(SECTOR_KW).forEach(function (k) {
       var hit = hasAt(nText, SECTOR_KW[k]);
@@ -2442,7 +2452,11 @@
       checks_failed: failing,
       checks_total: checks.length,
       dry_run: dry,
-      download_name: (template.id + '-' + (wf.name || '').replace(/[^\u0600-\u06FFA-Za-z0-9]+/g, '-').slice(0, 40) + '.json')
+      download_name: (function () {
+        var base = 'wf-' + String(template.sector || 'flow') + '-' + String(template.id || 'x');
+        base = base.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+        return base + '.json';
+      })()
     };
   }
 
