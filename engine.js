@@ -73,6 +73,15 @@
     return t;
   }
 
+  // تنضيف مرة واحدة: أسماء الوصلات القديمة في بعض التمبلتس تتصلّح عند التحميل
+  (function normalizeTemplateConnections() {
+    try {
+      (TEMPLATES || []).forEach(function (t) {
+        if (t && t.workflow && t.workflow.nodes) repairConnNames(t.workflow);
+      });
+    } catch (e) {}
+  })();
+
   var PLACEHOLDERS = {
     sheet: 'PUT_SHEET_ID_HERE',
     telegram: 'PUT_TELEGRAM_CHAT_ID_HERE',
@@ -890,6 +899,69 @@
     } catch (e) {}
   }
 
+  function orphanNodes(wf) {
+    var incoming = {};
+    Object.keys(wf.connections || {}).forEach(function (k) {
+      ((wf.connections[k] || {}).main || []).forEach(function (outs) {
+        (outs || []).forEach(function (o) { if (o && o.node) incoming[o.node] = 1; });
+      });
+    });
+    return wf.nodes.filter(function (x) {
+      if (/stickyNote/.test(x.type)) return false;
+      if (/trigger/i.test(x.type)) return false;
+      return !incoming[x.name];
+    }).map(function (x) { return x.name; });
+  }
+
+  // إصلاح أسماء الوصلات القديمة (التمبلتس فيها أسماء مش مطابقة للنودز)
+  function normName(x) { return String(x || '').replace(/[^\u0621-\u064A0-9A-Za-z]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function nameSim(a, b) {
+    var A = normName(a).split(' ').filter(Boolean), B = normName(b).split(' ').filter(Boolean);
+    if (!A.length || !B.length) return 0;
+    var set = {}; B.forEach(function (t) { set[t] = 1; });
+    var inter = 0; A.forEach(function (t) { if (set[t]) inter++; });
+    return inter / Math.max(A.length, B.length);
+  }
+  function repairConnNames(wf) {
+    var names = wf.nodes.map(function (n) { return n.name; });
+    var have = {}; names.forEach(function (n) { have[n] = 1; });
+    function best(bad) {
+      var badIcon = (String(bad).match(/^\p{Emoji_Presentation}|^\p{Extended_Pictographic}/u) || [''])[0];
+      var scored = names.map(function (n) {
+        var s = nameSim(bad, n);
+        var ic = (String(n).match(/^\p{Emoji_Presentation}|^\p{Extended_Pictographic}/u) || [''])[0];
+        if (badIcon && ic && badIcon === ic) s += 0.2;
+        return { n: n, s: s };
+      }).sort(function (a, b) { return b.s - a.s; });
+      if (!scored.length) return null;
+      if (scored[0].s >= 0.3 && (!scored[1] || scored[1].s <= scored[0].s - 0.12)) return scored[0].n;
+      // مفيش تشابه كافي: لو فيه نود واحد بس من نفس النوع (زي التريجر) اربطه بيه
+      var m = String(bad).match(/^(\S+)/);
+      var trigs = wf.nodes.filter(function (x) { return /trigger/i.test(x.type); });
+      if (trigs.length === 1 && /فورم|trigger|بداية|استقبال/i.test(bad) && !/🔌/.test(bad)) return trigs[0].name;
+      return null;
+    }
+    var map = {};
+    Object.keys(wf.connections || {}).forEach(function (k) {
+      if (!have[k]) { var r = best(k); if (r) map[k] = r; }
+      ((wf.connections[k] || {}).main || []).forEach(function (outs) {
+        (outs || []).forEach(function (o) { if (o && o.node && !have[o.node]) { var r2 = best(o.node); if (r2) map[o.node] = r2; } });
+      });
+    });
+    if (!Object.keys(map).length) return 0;
+    var out = {}, fixed = 0;
+    Object.keys(wf.connections || {}).forEach(function (k) {
+      var body = wf.connections[k];
+      (body.main || []).forEach(function (outs) {
+        (outs || []).forEach(function (o) { if (o && o.node && map[o.node]) { o.node = map[o.node]; fixed++; } });
+      });
+      var nk = map[k] || k; if (map[k]) fixed++;
+      out[nk] = body;
+    });
+    wf.connections = out;
+    return fixed;
+  }
+
   function cleanupDangling(wf) {
     var names = {};
     wf.nodes.forEach(function (n) { names[n.name] = 1; });
@@ -1175,7 +1247,8 @@
           if (n.type === 'n8n-nodes-base.stickyNote') return true;
           return !!reach[n.name];
         });
-        cleanupDangling(wf);
+        repairConnNames(wf);
+      cleanupDangling(wf);
         notes.push('القناة: تنبيه للمالك بس · اتشال مسار رسايل العميل (' + sendNames.map(displayName).join('، ') + ').');
         patches.push({ where: 'القناة', key: 'customer_send', from: sendNames.join('، '), to: '(متشال)' });
       }
@@ -1815,6 +1888,7 @@
         }
       });
       var before = JSON.stringify(wf.connections);
+      repairConnNames(wf);
       cleanupDangling(wf);
       if (JSON.stringify(wf.connections) !== before) fixes.push({ check: 'refs_valid', action: 'شلت وصلات بتشاور على نودز مش موجودة' });
     }
@@ -2353,6 +2427,30 @@
       attempts.push({ round: attempts.length + 1, template_id: gt.id, ok: gchecks.every(function (c) { return c.status !== 'fail'; }), failing: gchecks.filter(function (c) { return c.status === 'fail'; }).map(function (c) { return c.id; }), fallback: true });
     }
 
+    // ملف مقطوع ما يتسلّمش: جرّب القالب اللي بعده، ولو مفيش، قول مفيش قالب جاهز
+    (function () {
+      var orphans = orphanNodes(result.workflow);
+      if (!orphans.length) return;
+      var tried = (input._tried || []).concat([result.template.id]);
+      var next = rank.filter(function (r) { return tried.indexOf(r.template.id) === -1; })[0];
+      if (next && tried.length < 4) {
+        var retry = generate({ text: input.text, answers: input.answers, template_id: next.template.id, _tried: tried });
+        if (retry && retry.ok) { result.__retry = retry; }
+      }
+    })();
+    if (result.__retry) return result.__retry;
+    // لسه مقطوع؟ مفيش قالب جاهز — مانسلّمش ملف مقطوع
+    if (orphanNodes(result.workflow).length) {
+      return {
+        ok: false, noMatch: true, notWired: true, facts: facts,
+        rank: rank.slice(0, 3).map(function (r) { return { id: r.template.id, name: r.template.name, score: r.score, why: r.why }; }),
+        suggestions: rank.slice(0, 3).map(function (r) { return { id: r.template.id, name: r.template.name, problem_ar: r.template.problem_ar, solution_ar: r.template.solution_ar, sector_ar: r.template.sector_ar, score: r.score, why: r.why }; }),
+        questions: [], answers: {}, spec: null, template: null, workflow: null,
+        checks: [], fixes: [], patches: [], notes: [], warnings: [], attempts: attempts,
+        fallbackUsed: false, dryRun: null, summary: null, modelName: 'محرّك القواعد'
+      };
+    }
+
     // مفيش اختراع ثقة: لو الحل اتبني على قالب عام أو الثقة ضعيفة، مفيش ملف خالص
     if (fallbackUsed || (result.spec && result.spec.confidence || 0) < 0.6) {
       return {
@@ -2404,6 +2502,21 @@
     fixCodeSyntax(result.workflow);
     var __mr = rank.filter(function (r) { return r.template.id === result.template.id; })[0];
     result.spec.match_why = (__mr && __mr.why) ? __mr.why.slice(0, 3) : [];
+    // فحص الترابط: كل نود لازم يكون موصول (غير الستيكي والترigger)
+    (function () {
+      var wf = result.workflow, names = {}, incoming = {};
+      wf.nodes.forEach(function (x) { names[x.name] = 1; });
+      Object.keys(wf.connections || {}).forEach(function (k) {
+        ((wf.connections[k] || {}).main || []).forEach(function (outs) {
+          (outs || []).forEach(function (o) { if (o && o.node) incoming[o.node] = 1; });
+        });
+      });
+      var orphans = orphanNodes(wf);
+      result.checks.push({
+        id: 'wired', name: 'كل النودز موصولة', status: orphans.length ? 'fail' : 'pass',
+        detail: orphans.length ? ('نود مش موصولة: ' + orphans.join('، ')) : 'كل خطوة في الورك فلو متوصلة بغيرها'
+      });
+    })();
     var dry = dryRun(result.workflow, result.spec);
     var summary = buildSummary(result.workflow, result.spec, result.template, result.checks, dry);
     (function () {
