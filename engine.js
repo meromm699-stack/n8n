@@ -154,7 +154,7 @@
     collection: ['تحصيل', 'متاخرات', 'متاخر', 'مديون', 'مش مدفوع', 'مش مدفوعه', 'لسه مدفعوش', 'اقساط', 'قسط', 'مستحقات', 'فلوس عند'],
     report: ['تقرير', 'ملخص', 'احصائيات', 'ارقام', 'متابعه الاداء', 'عايزه اعرف', 'مش عارف اتابع'],
     complaint: ['شكاوي', 'شكوى', 'زعلان', 'تقييم سلبي', 'بيشتكو'],
-    replies: ['رد', 'ردود', 'بيسال', 'بيسالوا', 'استفسار', 'استفسارات', 'خارج الدوام', 'بعد الدوام', 'مش بارد'],
+    replies: ['رد', 'ردود', 'ترد', 'يرد', 'نرد', 'بيسال', 'بيسالوا', 'يسال', 'تسال', 'اسال', 'استفسار', 'استفسارات', 'سؤال', 'سوال', 'اسئله', 'اساله', 'مقاسات', 'مقاس', 'خارج الدوام', 'بعد الدوام', 'مش بارد'],
     stock: ['مخزون', 'نواقص', 'ناقص', 'خلص', 'قربت تخلص', 'صلاحيه', 'الصلاحيه', 'منتهي', 'راكد', 'راكده'],
     renewal: ['تجديد', 'عقود', 'العقد', 'ينتهي', 'بتنتهي'],
     documents: ['مستندات', 'ناقصه اوراق', 'اوراق', 'تاشيره', 'جواز'],
@@ -292,10 +292,10 @@
   var SECTOR_ALIAS = { maintenance: 'garage' };
 
   function scoreTemplate(t, facts) {
-    var score = 0, why = [];
+    var score = 0, why = [], sectorHit = false;
     if (facts.sectors.length) {
-      if (facts.sectors.indexOf(t.sector) !== -1) { score += 34; why.push('نفس القطاع: ' + SECTOR_LABEL[t.sector]); }
-      else if (facts.sectors.some(function (x) { return SECTOR_ALIAS[x] === t.sector; })) { score += 30; why.push('قطاع قريب: ' + SECTOR_LABEL[t.sector]); }
+      if (facts.sectors.indexOf(t.sector) !== -1) { score += 34; sectorHit = true; why.push('نفس القطاع: ' + SECTOR_LABEL[t.sector]); }
+      else if (facts.sectors.some(function (x) { return SECTOR_ALIAS[x] === t.sector; })) { score += 30; sectorHit = true; why.push('قطاع قريب: ' + SECTOR_LABEL[t.sector]); }
       else { score -= 9; }
     }
     var hitIntents = [];
@@ -320,10 +320,18 @@
     if (facts.channel === 'whatsapp' && (t.channels || []).indexOf('whatsApp') !== -1) { score += 3; why.push('فيه مسار واتساب'); }
     if (facts.channel === 'telegram' && (t.channels || []).indexOf('telegram') !== -1) { score += 2; why.push('فيه تنبيه تيليجرام'); }
     if (t.trigger_count > 1) { score -= 5; }
-    return { score: score, why: why, hitIntents: hitIntents, overlap: overlap.length, strong: (hitIntents.length > 0 || overlap.length >= 2) };
+    return { score: score, why: why, hitIntents: hitIntents, overlap: overlap.length, sectorHit: sectorHit, strong: (hitIntents.length > 0 || overlap.length >= 2 || (sectorHit && score >= 30)) };
   }
 
   var MATCH_MIN_SCORE = 26;
+
+  function matchOk(best) {
+    if (!best) return false;
+    if (best.hitIntents && best.hitIntents.length) return best.score >= 16;
+    if (best.sectorHit && best.score >= 30) return true;
+    if (best.overlap >= 2 && best.score >= MATCH_MIN_SCORE) return true;
+    return false;
+  }
 
   var TAG_LABEL = {
     expiry: 'انتهاء الصلاحية', collection: 'تحصيل المدفوعات', reminder: 'تذكير بالمواعيد',
@@ -342,7 +350,7 @@
     var facts = extractFacts(text || '');
     var rank = rankTemplates(facts);
     var best = rank[0];
-    var ok = !!(best && best.strong && best.score >= MATCH_MIN_SCORE);
+    var ok = matchOk(best);
     return {
       ok: ok,
       best: best ? { id: best.template.id, name: best.template.name, problem_ar: best.template.problem_ar, score: best.score, why: best.why } : null,
@@ -362,7 +370,7 @@
   function rankTemplates(facts) {
     var rows = TEMPLATES.map(function (t) {
       var s = scoreTemplate(t, facts);
-      return { template: t, score: s.score, why: s.why, hitIntents: s.hitIntents, overlap: s.overlap, strong: s.strong };
+      return { template: t, score: s.score, why: s.why, hitIntents: s.hitIntents, overlap: s.overlap, sectorHit: s.sectorHit, strong: s.strong };
     });
     rows.sort(function (a, b) { return b.score - a.score || a.template.id.localeCompare(b.template.id); });
     return rows;
@@ -2073,7 +2081,7 @@
     var facts = extractFacts(text);
     var rank = rankTemplates(facts);
     var gate = rank[0];
-    if (!input.template_id && !(gate && gate.strong && gate.score >= MATCH_MIN_SCORE)) {
+    if (!input.template_id && !matchOk(gate)) {
       return {
         ok: false, noMatch: true, facts: facts,
         rank: rank.slice(0, 3).map(function (r) { return { id: r.template.id, name: r.template.name, score: r.score, why: r.why }; }),
