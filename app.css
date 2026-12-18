@@ -111,3 +111,7 @@ summary{cursor:pointer;color:var(--brand);font-size:14px}
 .nextline{background:#F1F7F4;border:1px solid #CFE3D8;border-radius:10px;padding:10px 12px;margin:0 0 14px;font-size:14px;line-height:1.65;color:#204557}
 .def{margin-inline-start:6px}
 .build-stamp{max-width:760px;margin:24px auto 28px;padding:0 16px;text-align:center;font-size:12px;color:#7b8f9b;font-family:inherit;direction:rtl}
+.progress{display:flex;gap:8px;justify-content:center;max-width:760px;margin:14px auto 6px;padding:0 16px}
+.progress div{flex:1;text-align:center;font-size:13px;padding:8px 6px;border-radius:10px;background:#EFF4F6;color:#5b7482;border:1px solid #DDE7EB}
+.progress div b{display:inline-block;margin-inline-end:6px}
+.progress div.on{background:#204557;color:#fff;border-color:#204557;font-weight:700}

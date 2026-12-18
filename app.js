@@ -37,7 +37,15 @@
   }
   function el(html) { var d = document.createElement('div'); d.innerHTML = html; return d; }
 
+  function setStep(n) {
+    try { document.body.dataset.step = String(n); } catch (e) {}
+    var nav = document.querySelector('.progress');
+    if (!nav) return;
+    [].forEach.call(nav.children, function (d) { d.classList.toggle('on', d.getAttribute('data-s') === String(n)); });
+  }
+
   function renderStep1() {
+    setStep(1);
     app.innerHTML = '';
     var card = el(
       '<section class="card">' +
@@ -84,6 +92,7 @@
   }
 
   function renderNoMatch() {
+    setStep(2);
     var m = state.noMatch || { suggestions: [] };
     app.innerHTML = '';
     var sug = (m.suggestions || []).map(function (x) {
@@ -119,6 +128,7 @@
   }
 
   function renderStep2() {
+    setStep(2);
     app.innerHTML = '';
     var top = state.rank.slice(0, 3);
     var card1 = el(
@@ -181,6 +191,7 @@
   }
 
   function renderResult() {
+    setStep(3);
     var r = state.result, s = r.summary, spec = r.spec;
     app.innerHTML = '';
     var head = el(
