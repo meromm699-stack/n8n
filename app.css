@@ -102,20 +102,9 @@ summary{cursor:pointer;color:var(--brand);font-size:14px}
 .settings summary { cursor: pointer; font-weight: 600; }
 .settings h2 { font-size: 15px; margin: 10px 0 6px; }
 .chip.demo { background: #fff4d6; color: #7a5200; border: 1px solid #f0d089; }
+.chip.warn { background: #ffe9e3; color: #8a2b12; border: 1px solid #f3b8a6; }
 .money-out { font-size: 16px; margin: 10px 0 6px; color: #14532d; }
 .money-out b { font-size: 18px; }
 #money label { font-size: 13px; color: #444; }
 #money input { width: 120px; padding: 8px; border: 1px solid #ccc; border-radius: 8px; margin-top: 4px; }
 @media (max-width: 430px) { #money input { width: 100%; } .settings { padding: 12px; } }
-
-/* جدول الفحوص على الموبايل: كروت مكدّسة بدل تمرير أفقي (البادج كان بيتقطع) */
-@media (max-width: 430px) {
-  #checks table { display: block; overflow-x: visible; white-space: normal; }
-  #checks thead { display: none; }
-  #checks tbody { display: block; }
-  #checks tr { display: block; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; background: #fcfdfc; }
-  #checks td { display: block; padding: 2px 0; border: 0; white-space: normal; }
-  #checks td:first-child { font-weight: 600; color: #333; }
-  #checks td:nth-child(2) { margin: 2px 0 4px; }
-  #checks .pill { display: inline-block; margin-inline-start: 6px; }
-}
