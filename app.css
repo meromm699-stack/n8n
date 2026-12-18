@@ -107,3 +107,15 @@ summary{cursor:pointer;color:var(--brand);font-size:14px}
 #money label { font-size: 13px; color: #444; }
 #money input { width: 120px; padding: 8px; border: 1px solid #ccc; border-radius: 8px; margin-top: 4px; }
 @media (max-width: 430px) { #money input { width: 100%; } .settings { padding: 12px; } }
+
+/* جدول الفحوص على الموبايل: كروت مكدّسة بدل تمرير أفقي (البادج كان بيتقطع) */
+@media (max-width: 430px) {
+  #checks table { display: block; overflow-x: visible; white-space: normal; }
+  #checks thead { display: none; }
+  #checks tbody { display: block; }
+  #checks tr { display: block; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; background: #fcfdfc; }
+  #checks td { display: block; padding: 2px 0; border: 0; white-space: normal; }
+  #checks td:first-child { font-weight: 600; color: #333; }
+  #checks td:nth-child(2) { margin: 2px 0 4px; }
+  #checks .pill { display: inline-block; margin-inline-start: 6px; }
+}
