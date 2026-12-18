@@ -2421,7 +2421,15 @@
       'المشكلة: ' + (template.problem_ar || '') + ' · ' + (spec.channel === 'owner_only' ? 'محتاجة متابعة يومية توصل لصاحب المكان.' : 'محتاجة متابعة تلقائية من غير ما حد يفتكر كل يوم.'),
       'العلاج: ورك فلو «' + (wf.name || '') + '» مبني على قالب مجرّب · ' + (spec.trigger.type === 'event' ? 'بيشتغل لما يحصل حدث' : 'بيشتغل ' + (spec.trigger.every === 'hour' ? 'كل ساعة' : spec.trigger.every === 'week' ? 'كل أسبوع' : 'كل يوم الساعة ' + ar(spec.trigger.at))) + '، وقبل المعاد بـ ' + ar(spec.timing.hours_before) + ' ساعة.',
       'النتيجة: ' + (spec.channel === 'owner_only' ? 'تنبيه واحد لصاحب المكان' : 'رسالة للعميل على واتساب + ملخص للمالك') + '، وكل إرسال متسجل عشان ما يتكررش.',
-      'فحوص الملف: ' + (failing ? ar(failing) + ' فحص محتاج مراجعة' : 'الفحوص الفنية (' + ar(checks.length) + ') عدّت كلها') + ' — والفحوص دي بتتأكد إن ملف n8n سليم ومترابط، مش إن القالب مناسب لطلبك. المطابقة اتبنت على: ' + ((spec.match_why && spec.match_why.length) ? spec.match_why.join('، ') : 'تشابه الهدف والقطاع') + '.'
+      'فحوص الملف: ' + (failing ? ar(failing) + ' فحص محتاج مراجعة' : 'الفحوص الفنية (' + ar(checks.length) + ') عدّت كلها') + ' — والفحوص دي بتتأكد إن ملف n8n سليم ومترابط، مش إن القالب مناسب لطلبك. المطابقة اتبنت على: ' + ((function () {
+        var why = (spec.match_why && spec.match_why.length) ? spec.match_why : [];
+        // بنشيل أي كلمة إنجليزية خام من اللي بيتعرض على الشاشة
+        var clean = why.map(function (w) {
+          var parts = String(w).split('،').map(function (x) { return x.trim(); }).filter(function (x) { return x && !/[A-Za-z_]/.test(x); });
+          return parts.join('، ');
+        }).filter(Boolean);
+        return clean.length ? clean.join('، ') : 'تشابه الهدف والقطاع';
+      })()) + '.'
     ];
 
     var setup = setupSteps(wf, spec);
