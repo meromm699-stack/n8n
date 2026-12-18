@@ -263,6 +263,8 @@
     form: ['فورم', 'فورم جوجل', 'لينك', 'form']
   };
 
+  var CHANNEL_AR = { whatsapp: 'واتساب', telegram: 'تيليجرام', email: 'إيميل', form: 'فورم' };
+
   var SOURCE_KW = {
     google_sheets: ['شيت', 'جوجل شيت', 'جوجل شيتس', 'اكسل', 'excel', 'google sheet', 'سبريد'],
     system: ['نظام', 'برنامج', 'crm', 'ابليكيشن', 'ابلكيشن'],
@@ -544,6 +546,11 @@
       if (q.onlyIf === 'timing' && template && !isTimingTemplate(template)) continue;
       if (q.id === 'stop' && !stopRelevant) continue;
       var k = q.known(facts);
+      if (q.id === 'channel' && facts.channel_negated && facts.channel_negated.length) {
+        var negNames = facts.channel_negated.map(function (c) { return CHANNEL_AR[c] || c; }).join('، ');
+        q = { id: q.id, text: 'قلتي «بدون ' + negNames + '» — الرسالة تروح لمين وبأنهي قناة؟', impact: q.impact + 2, options: q.options, known: q.known };
+        k = null;
+      }
       if (q.id === 'channel' && !sendsCustomer) k = 'owner_only';
       if (k) { qs.known = qs.known || {}; qs.known[q.id] = k; continue; }
       var opts = q.options;
