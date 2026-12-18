@@ -74,7 +74,7 @@
   }
 
   var PLACEHOLDERS = {
-    sheet: '1AqfGoUq7-PPlMSXKC8aJQU_fw_mBG6BKX3F_vuZ2Ylw',
+    sheet: 'PUT_SHEET_ID_HERE',
     telegram: '<YOUR_CHAT_ID>',
     whatsapp: 'PUT_WHATSAPP_PHONE_NUMBER_ID_HERE',
     business: 'اسم المكان',
@@ -133,6 +133,58 @@
     return null;
   }
 
+  /* ---------- النفي: «بدون X» / «من غير X» / «مش عايز X» ---------- */
+  var NEG_KW = ['بدون', 'من غير', 'منغير', 'مش عايز', 'مش عايزه', 'مش عاوز', 'مش عاوزه',
+    'مش محتاج', 'مش محتاجه', 'مش عايزين', 'مش عاوزين', 'مش هبعت', 'بلاش', 'مفيش', 'مافيش', 'لا اريد', 'من دون'];
+  var NEG_BOUND = {};
+  ('عايز عايزه عاوز عاوزه محتاج محتاجه بس لكن بحيث كمان وبعدين بعدين او').split(' ').forEach(function (w) { NEG_BOUND[w] = 1; });
+
+  // بيرجع مدى الكلمات المتفية (بالحروف) جوه النص المطبع
+  function negRanges(n) {
+    var ranges = [];
+    NEG_KW.forEach(function (mk) {
+      var mw = norm(mk);
+      if (!mw) return;
+      var from = 0, idx;
+      while ((idx = n.indexOf(mw, from)) !== -1) {
+        var start = idx, end = idx + mw.length;
+        var rest = n.slice(end).split(' ');
+        var take = 0;
+        for (var i = 1; i < rest.length && take < 5; i++) {
+          var w = rest[i];
+          if (!w) continue;
+          if (NEG_BOUND[w]) break;
+          take++;
+          end += 1 + w.length;
+        }
+        ranges.push([start, end]);
+        from = idx + mw.length;
+      }
+    });
+    return ranges;
+  }
+
+  function inRanges(ranges, idx) {
+    for (var i = 0; i < ranges.length; i++) if (idx >= ranges[i][0] && idx <= ranges[i][1]) return true;
+    return false;
+  }
+
+  // زي has لكن بيرجع مكان أول تطابق (في النص المطبع) عشان نعرف هو جوه نفي ولا لأ
+  function hasAt(n, list) {
+    var pad = ' ' + n + ' ';
+    for (var i = 0; i < list.length; i++) {
+      var w = norm(list[i]);
+      if (!w) continue;
+      var esc = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      var re = w.length <= 3
+        ? new RegExp('(^|\\s)(ال|و|ب)?' + esc + '(\\s|$)')
+        : new RegExp('(^|\\s)(ال|و|ب)?' + esc + '[\\u0600-\\u06FFA-Za-z0-9]{0,4}(\\s|$)');
+      var m = re.exec(pad);
+      if (m) return { word: list[i], idx: Math.max(0, m.index + (m[1] ? m[1].length : 0) - 1) };
+    }
+    return null;
+  }
+
   /* ---------- استخراج اللي معروف من كلام المستخدم ---------- */
 
   var SECTOR_KW = {
@@ -169,7 +221,7 @@
     reorder: ['اعاده شراء', 'يشتري تاني', 'مبيشتريش تاني', 'دوره الشراء'],
     intake: ['طلبات', 'حجز', 'حجوزات', 'استقبال', 'فورم', 'طلب جديد'],
     reservations: ['حجوزات', 'طاوله', 'طاولات', 'قايمه انتظار', 'قائمة انتظار', 'سعه', 'حجز طاوله'],
-    reviews: ['تقييم', 'تقييمات', 'جوجل', 'ريفيو', 'review'],
+    reviews: ['تقييم', 'تقييمات', 'ريفيو', 'review', 'تقييم جوجل', 'جوجل ريفيو', 'نجوم', 'تعليقات جوجل'],
     leads: ['عملاء محتملين', 'مهتمين', 'leads', 'متابعه العملاء', 'بيسالوا ومش بيكملوا'],
     cod: ['دفع عند الاستلام', 'cod', 'تحصيل المندوب'],
     delivery: ['توصيل', 'شحن', 'متاخر', 'تاخير', 'مش واصل'],
@@ -225,17 +277,32 @@
     var raw = String(text || '');
     var facts = { text: raw, sectors: [], intents: [], channel: null, data_source: null, trigger: null, hours_before: null, stops: [], approval: null, success: null, business_name: null, matched: {} };
 
+    var nText = norm(raw);
+    var negs = negRanges(nText);
+    function isNeg(hit) { return !!hit && inRanges(negs, hit.idx); }
+
     Object.keys(SECTOR_KW).forEach(function (k) {
-      var hit = has(raw, SECTOR_KW[k]);
-      if (hit) { facts.sectors.push(k); facts.matched['sector:' + k] = hit; }
+      var hit = hasAt(nText, SECTOR_KW[k]);
+      if (!hit) return;
+      if (isNeg(hit)) { facts.matched['neg:sector:' + k] = hit.word; return; }
+      facts.sectors.push(k); facts.matched['sector:' + k] = hit.word;
     });
     Object.keys(INTENT_KW).forEach(function (k) {
-      var hit = has(raw, INTENT_KW[k]);
-      if (hit) { facts.intents.push(k); facts.matched['intent:' + k] = hit; }
+      var hit = hasAt(nText, INTENT_KW[k]);
+      if (!hit) return;
+      if (isNeg(hit)) { facts.matched['neg:intent:' + k] = hit.word; return; }
+      facts.intents.push(k); facts.matched['intent:' + k] = hit.word;
     });
-    var ch = null;
-    Object.keys(CHANNEL_KW).forEach(function (k) { var h = has(raw, CHANNEL_KW[k]); if (h && !ch) { ch = k; facts.matched['channel:' + k] = h; } });
+    var ch = null, chNeg = [];
+    Object.keys(CHANNEL_KW).forEach(function (k) {
+      var hit = hasAt(nText, CHANNEL_KW[k]);
+      if (!hit) return;
+      if (isNeg(hit)) { chNeg.push(k); facts.matched['neg:channel:' + k] = hit.word; return; }
+      if (!ch) { ch = k; facts.matched['channel:' + k] = hit.word; }
+    });
     facts.channel = ch;
+    // لو القناة الوحيدة اللي اتكلمت عنها كانت منفيّة: مانخمّنش — نسأل
+    if (!ch && chNeg.length) facts.channel_negated = chNeg;
     Object.keys(SOURCE_KW).forEach(function (k) { var h = has(raw, SOURCE_KW[k]); if (h && !facts.data_source) { facts.data_source = k; facts.matched['source:' + k] = h; } });
     var ap = has(raw, APPROVAL_KW);
     if (ap) { facts.approval = true; facts.matched['approval'] = ap; }
@@ -953,6 +1020,7 @@
   }
 
   function compose(template, spec, opts) {
+    if (template && template.name) spec.template_name = template.name;
     opts = opts || {};
     var wf = deepClone(template.workflow);
     var patches = [], notes = [], warnings = [];
@@ -1221,13 +1289,63 @@
     return n + ' خطوة';
   }
 
-  function setupSteps(wf) {
-    var out = [], seenCred = {};
+  // البلايسهولدرز اللي لازم تتحول لقيم حقيقية — كل واحد بيطلع خطوة إعداد
+  var TOKEN_STEPS = [
+    { token: '<YOUR_BOT_TOKEN>', title: 'توكن بوت تيليجرام',
+      what: 'كلمي @BotFather في تيليجرام ← /newbot ← خدي التوكن (شكله أرقام:حروف) وحطيه مكان <YOUR_BOT_TOKEN> في كل نود فيه. من غير التوكن الإرسال مش هيشتغل.' },
+    { token: '<YOUR_CHAT_ID>', title: 'رقم محادثتك في تيليجرام (chat id)',
+      what: 'ابعتيله /start الأول، وبعدين افتحي api.telegram.org/bot<التوكن>/getUpdates وخدي «chat» ثم «id» — أو كلمي @userinfobot وبيقولك رقمك. حطيه مكان <YOUR_CHAT_ID>.' },
+    { token: 'PUT_SHEET_ID_HERE', title: 'آيدي شيت جوجل',
+      what: 'افتحي الشيت ← من اللينك خدي الجزء اللي بين /d/ و /edit وحطيه مكان PUT_SHEET_ID_HERE. وبعدها راجعي أسماء التابات والأعمدة في «⚙️ عدّلي هنا» لو مختلفة عن الافتراضي.' },
+    { token: 'PUT_WHATSAPP_PHONE_NUMBER_ID_HERE', title: 'WhatsApp Phone number ID',
+      what: 'Meta for Developers ← WhatsApp ← API Setup ← Phone number ID، وحطيه مكان PUT_WHATSAPP_PHONE_NUMBER_ID_HERE.' },
+    { token: 'WA_PHONE_NUMBER_ID', title: 'WhatsApp Phone number ID',
+      what: 'Meta for Developers ← WhatsApp ← API Setup ← Phone number ID، وحطيه في WA_PHONE_NUMBER_ID جوه «⚙️ عدّلي هنا».' },
+    { token: 'PUT_REVIEW_LINK_HERE', title: 'لينك التقييم',
+      what: 'لينك تقييم المكان (Google Review أو غيره) مكان PUT_REVIEW_LINK_HERE.' },
+    { token: 'اسم المكان', title: 'اسم المكان',
+      what: 'اسم المكان زي ما هيظهر في الرسايل — بدّلي «اسم المكان» بالاسم الحقيقي.' }
+  ];
+
+  function scanTokens(wf) {
+    var found = {};
+    (wf.nodes || []).forEach(function (n) {
+      var blob = '';
+      try { blob = JSON.stringify(n.parameters || {}); } catch (e) { blob = ''; }
+      if (!blob) return;
+      TOKEN_STEPS.forEach(function (t) {
+        if (blob.indexOf(t.token) === -1) return;
+        if (!found[t.token]) found[t.token] = { step: t, nodes: [] };
+        if (found[t.token].nodes.indexOf(n.name) === -1) found[t.token].nodes.push(n.name);
+      });
+    });
+    return found;
+  }
+
+  function setupSteps(wf, spec) {
+    var out = [], seenCred = {}, seenTitle = {};
+    function push(step) {
+      if (!step || seenTitle[step.title]) return;
+      seenTitle[step.title] = 1;
+      out.push(step);
+    }
+    if (spec && spec.template_name) {
+      push({
+        title: 'القالب: ' + spec.template_name, where: 'الورك فلو كله',
+        what: 'ده أقرب قالب مجرّب لطلبك. راجعي أسماء التابات والأعمدة والقيم في «⚙️ عدّلي هنا» قبل أول تشغيل، وعدّلي اللي مختلف عندك.'
+      });
+    }
     wf.nodes.forEach(function (n) {
       var r = credRuleFor(n);
       if (!r || seenCred[r.title]) return;
       seenCred[r.title] = 1;
-      out.push({ title: 'ربط ' + r.title, where: 'نود «' + displayName(n.name) + '»', what: r.how });
+      push({ title: 'ربط ' + r.title, where: 'نود «' + displayName(n.name) + '»', what: r.how });
+    });
+    var toks = scanTokens(wf);
+    Object.keys(toks).forEach(function (k) {
+      var it = toks[k];
+      var where = 'نود «' + displayName(it.nodes[0]) + '»' + (it.nodes.length > 1 ? ' و' + ar(it.nodes.length - 1) + ' نود تاني' : '');
+      push({ title: it.step.title, where: where, what: it.step.what });
     });
     var cfgNode = findConfigNode(wf);
     if (cfgNode) {
@@ -1245,6 +1363,8 @@
         var key = pair[0], v = pair[1];
         if (typeof v !== 'string') return;
         if (!/PUT_|هنا|حطي/.test(v)) return;
+        // لو القيمة دي بلايسهولدر ليه خطوة مخصصة فوق، مانكررهاش
+        if (TOKEN_STEPS.some(function (t) { return v.indexOf(t.token) !== -1; })) return;
         var short = key.split('.').pop();
         out.push({
           title: 'قيمة مطلوبة: ' + short,
@@ -1253,11 +1373,15 @@
         });
       });
     }
+    push({
+      title: 'شغّلي وجرّبي', where: 'زر التشغيل فوق',
+      what: 'شغّلي الورك فلو مرة وشوفي نتيجة «📤 النتيجة». وبعد ما تربطي الحسابات، شيل علامة الوقف (Deactivate) عن النودز اللي عليها 🔑 وشغّليه تاني — قبل كده الورك فلو بيشتغل ببيانات تجربة.'
+    });
     return out;
   }
 
   function annotateSetup(wf, spec, newId) {
-    var items = setupSteps(wf);
+    var items = setupSteps(wf, spec);
     var doneCred = {};
     var nodes = wf.nodes.slice();
     nodes.forEach(function (n) {
@@ -2282,7 +2406,7 @@
       'فحوص الملف: ' + (failing ? ar(failing) + ' فحص محتاج مراجعة' : 'الفحوص الفنية (' + ar(checks.length) + ') عدّت كلها') + ' — والفحوص دي بتتأكد إن ملف n8n سليم ومترابط، مش إن القالب مناسب لطلبك. المطابقة اتبنت على: ' + ((spec.match_why && spec.match_why.length) ? spec.match_why.join('، ') : 'تشابه الهدف والقطاع') + '.'
     ];
 
-    var setup = setupSteps(wf);
+    var setup = setupSteps(wf, spec);
     return {
       name: wf.name,
       lines: lines,
