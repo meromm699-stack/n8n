@@ -75,7 +75,7 @@
 
   var PLACEHOLDERS = {
     sheet: 'PUT_SHEET_ID_HERE',
-    telegram: '<YOUR_CHAT_ID>',
+    telegram: 'PUT_TELEGRAM_CHAT_ID_HERE',
     whatsapp: 'PUT_WHATSAPP_PHONE_NUMBER_ID_HERE',
     business: 'اسم المكان',
     review: 'PUT_REVIEW_LINK_HERE'
@@ -1347,8 +1347,8 @@
   var TOKEN_STEPS = [
     { token: '<YOUR_BOT_TOKEN>', title: 'كلمة سر بوت تيليجرام',
       what: 'كلمي @BotFather في تيليجرام ← ابعتي /newbot ← هيبعتلك كلمة سر طويلة. حطيها مكان الخانة اللي مكتوب فيها <YOUR_BOT_TOKEN>. من غيرها الرسايل مش هتتبعت.' },
-    { token: '<YOUR_CHAT_ID>', title: 'رقم محادثتك في تيليجرام',
-      what: 'ابعتيله /start الأول، وبعدين كلمي @userinfobot في تيليجرام وهو هيقولك رقمك، وحطيه مكان <YOUR_CHAT_ID>. ده الرقم اللي الرسايل هتروحله.' },
+    { token: 'PUT_TELEGRAM_CHAT_ID_HERE', title: 'رقم محادثتك في تيليجرام',
+      what: 'ابعتيله /start الأول، وبعدين كلمي @userinfobot في تيليجرام وهو هيقولك رقمك، وحطيه مكان PUT_TELEGRAM_CHAT_ID_HERE. ده الرقم اللي الرسايل هتروحله.' },
     { token: 'PUT_SHEET_ID_HERE', title: 'آيدي شيت جوجل',
       what: 'افتحي الشيت بتاعك ← من اللينك خدي الجزء الطويل اللي بين /d/ و /edit ← وحطيه مكان الخانة اللي مكتوب فيها PUT_SHEET_ID_HERE. وبعدها راجعي أسماء التابات والأعمدة جوه «⚙️ عدّلي هنا» لو مختلفة.' },
     { token: 'PUT_WHATSAPP_PHONE_NUMBER_ID_HERE', title: 'رقم واتساب بيزنس',
@@ -2092,7 +2092,7 @@
       "  logTab: 'سجل_الإرسال',",
       "  colName: 'الاسم',",
       "  colPhone: 'الموبايل',",
-      "  telegramChatId: '<YOUR_CHAT_ID>',",
+      "  telegramChatId: 'PUT_TELEGRAM_CHAT_ID_HERE',",
       "  timezone: 'Africa/Cairo',",
       "};",
       "return [{ json: CFG }];"
@@ -2373,11 +2373,30 @@
       };
     }
 
+    // توحيد شكل البلايسهولدرز: أي <YOUR_...> قديم يتحول لـ PUT_..._HERE عشان حرّاس «متوصل؟» تشتغل
+    (function () {
+      var json = JSON.stringify(result.workflow);
+      json = json.split('<YOUR_CHAT_ID>').join('PUT_TELEGRAM_CHAT_ID_HERE')
+                 .split('<YOUR_BOT_TOKEN>').join('PUT_TELEGRAM_BOT_TOKEN_HERE');
+      result.workflow = JSON.parse(json);
+    })();
     fixCodeSyntax(result.workflow);
     var __mr = rank.filter(function (r) { return r.template.id === result.template.id; })[0];
     result.spec.match_why = (__mr && __mr.why) ? __mr.why.slice(0, 3) : [];
     var dry = dryRun(result.workflow, result.spec);
     var summary = buildSummary(result.workflow, result.spec, result.template, result.checks, dry);
+    (function () {
+      var wantsWa = facts && facts.channel === 'whatsapp';
+      if (!wantsWa) return;
+      var liveWa = (result.workflow.nodes || []).some(function (n) {
+        return /whatsApp/i.test(n.type || '') && !n.disabled;
+      });
+      if (liveWa) return;
+      var tpl = result.template || {};
+      var tplHasWa = (tpl.nodes || []).some ? (tpl.nodes || []).some(function (n) { return /whatsApp/i.test(n.type || ''); }) : false;
+      summary.channel_note = 'القناة اللي الملف بيبعت عليها فعليًا: تيليجرام. الواتساب محتاج ربط حساب Meta (WhatsApp Cloud API) ورقم مرسل معتمد' +
+        (tplHasWa ? '، وعشان كده نود الواتساب موجودة جوه الملف بس مقفولة — بعد الربط افتحيها وشغّليها.' : '، والقالب ده مفيهوش نود واتساب جاهزة.');
+    })();
 
     return {
       ok: result.checks.every(function (c) { return c.status !== 'fail'; }),

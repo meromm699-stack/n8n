@@ -187,6 +187,7 @@
           '<button class="btn ghost small" id="copy">انسخ الملف</button></div>' +
         '</div>' +
         '<ul class="lines">' + s.lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>' +
+        (s.channel_note ? '<div style="margin-top:12px;padding:12px 14px;border-radius:12px;background:#3a2a12;border:1px solid #8a6a2a;color:#ffe0a3;font-size:14px;line-height:1.7"><b>ملاحظة مهمة عن قناة الرسايل:</b> ' + esc(s.channel_note) + '</div>' : '') +
       '</section>'
     );
     app.appendChild(head);
