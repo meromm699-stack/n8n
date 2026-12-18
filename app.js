@@ -248,7 +248,7 @@
           return '<tr><td>' + esc(c.name) + '</td><td>' + statusCell(c) + '</td><td class="muted">' + esc(c.detail) + '</td></tr>';
         }).join('') +
         '<tr><td>تجربة على صفوف وهمية</td><td>' + (r.dryRun.status === 'ok' ? '<span class="ok">✓ اشتغل</span>' : (r.dryRun.status === 'skipped' ? '<span class="pill">متخطي</span>' : '<span class="bad">✗ فشل</span>')) +
-        '</td><td class="muted">' + esc((r.dryRun.notes || []).join(' · ') || ('طلع ' + r.dryRun.produced + ' رسالة من صفوف وهمية')) + '</td></tr>' +
+        '</td><td class="muted">' + esc((r.dryRun.notes || []).join(' · ') || ('طلع ' + ar(r.dryRun.produced) + ' رسالة من صفوف وهمية')) + '</td></tr>' +
         '</tbody></table>' +
         (r.fixes.length ? '<div class="okbox">إصلاح تلقائي: ' + esc(r.fixes.map(function (f) { return f.action; }).join(' / ')) + '</div>' : '') +
         ((r.notes || []).length ? '<div class="okbox">' + esc(r.notes.join(' · ')) + '</div>' : '') +
@@ -261,7 +261,7 @@
       '<section class="card" id="spec"><h2>المواصفات اللي اتكتبت</h2>' +
         '<div class="kv">' +
           '<div>القالب</div><div>' + esc(r.template.solution_ar) + ' · ' + esc(WF.SECTOR_LABEL[r.template.sector] || '') + '</div>' +
-          '<div>التشغيل</div><div>' + esc(spec.trigger.type === 'event' ? 'عند حدث' : (spec.trigger.every === 'hour' ? 'كل ساعة' : spec.trigger.every === 'week' ? 'أسبوعي' : 'يومي ' + spec.trigger.at)) + '</div>' +
+          '<div>التشغيل</div><div>' + esc(spec.trigger.type === 'event' ? 'عند حدث' : (spec.trigger.every === 'hour' ? 'كل ساعة' : spec.trigger.every === 'week' ? 'أسبوعي' : 'يومي الساعة ' + ar(spec.trigger.at))) + '</div>' +
           '<div>مصدر البيانات</div><div>' + esc(SOURCE_LABEL[spec.data_source] || spec.data_source) + '</div>' +
           '<div>القناة</div><div>' + esc(spec.channel === 'owner_only' ? 'المالك بس (تيليجرام)' : 'واتساب للعميل + ملخص للمالك') + '</div>' +
           '<div>قبل المعاد</div><div>' + ar(spec.timing.hours_before) + ' ساعة</div>' +

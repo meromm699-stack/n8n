@@ -1344,7 +1344,7 @@
           if (!t || typeof t !== 'object' || !t.name) throw new Error('tags لازم تكون [{"name":"..."}] — المستورد بيرفض النص الخام');
         });
       }
-      c1.detail = ar(round.nodes.length) + ' نود، و' + ar(Object.keys(round.connections).length) + ' وصلة، و' + (ar((round.tags || []).length) + ' وسم');
+      c1.detail = ar(round.nodes.length) + ' نود، و' + ar(Object.keys(round.connections).length) + ' وصلة' + (((round.tags || []).length) ? ('، و' + ar(round.tags.length) + ' وسم') : '، من غير وسوم');
     } catch (e) { c1.status = 'fail'; c1.detail = e.message; }
     checks.push(c1);
 
