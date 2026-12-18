@@ -42,10 +42,11 @@
     var card = el(
       '<section class="card">' +
         '<div class="step-head"><span class="step-num">١</span><h2>احكي المشكلة بكلامك</h2></div>' +
-        '<p class="muted" style="margin:0 0 12px">مش لازم تفاصيل تقنية. اكتب اللي بيحصل فعلًا، والأداة هتستخرج اللي معروف وتسألك بس عن الناقص.</p>' +
+        '<p class="muted" style="margin:0 0 6px">اكتبي اللي بيحصل في شغلك بكلامك العادي. مش محتاجة أي حاجة تقنية.</p>' +
+        '<p class="nextline">هيحصل إيه بعد كده: هفهم كلامك، أسألك ٣ أو ٤ أسئلة قصيرة، وبعدها أجهزلك ملف جاهز تنزّليه على n8n.</p>' +
         '<textarea id="problem" placeholder="مثال: عندي صيدلية، المرضى بيفضلوا ينسوا ميعاد الدوا، وبنسى أتابعهم...">' + esc(state.text) + '</textarea>' +
         '<div class="examples">' + EXAMPLES.map(function (e, i) { return '<button class="ex" data-ex="' + i + '">' + esc(e.label) + '</button>'; }).join('') + '</div>' +
-        '<div class="row" style="margin-top:16px"><button class="btn" id="go">افهم المشكلة</button>' +
+        '<div class="row" style="margin-top:16px"><button class="btn" id="go">افهم كلامي وكمّل</button>' +
         '<button class="btn ghost small" id="try">جرّب من غير أي حساب</button>' +
         '<span class="muted" style="font-size:13px">وضع التجربة بيستخدم بيانات وهمية جوه المتصفح</span></div>' +
       '</section>'
@@ -104,11 +105,11 @@
 
   function knownChips() {
     var f = state.facts, chips = [];
-    f.sectors.forEach(function (s) { chips.push('<span class="chip">قطاع: ' + esc(WF.SECTOR_LABEL[s]) + '</span>'); });
-    f.intents.slice(0, 5).forEach(function (i) { chips.push('<span class="chip">هدف: ' + esc(INTENT_LABEL[i] || i) + '</span>'); });
+    f.sectors.forEach(function (s) { chips.push('<span class="chip">نوع الشغل: ' + esc(WF.SECTOR_LABEL[s]) + '</span>'); });
+    f.intents.slice(0, 5).forEach(function (i) { chips.push('<span class="chip">محتاجة: ' + esc(INTENT_LABEL[i] || i) + '</span>'); });
     if (f.hours_before != null) chips.push('<span class="chip">قبل المعاد بـ ' + ar(f.hours_before) + ' ساعة</span>');
-    if (f.channel) chips.push('<span class="chip">قناة: ' + esc(CHANNEL_LABEL[f.channel] || f.channel) + '</span>');
-    if (f.data_source) chips.push('<span class="chip">بيانات: ' + esc(SOURCE_LABEL[f.data_source] || f.data_source) + '</span>');
+    if (f.channel) chips.push('<span class="chip">الرسايل تروح في: ' + esc(CHANNEL_LABEL[f.channel] || f.channel) + '</span>');
+    if (f.data_source) chips.push('<span class="chip">البيانات في: ' + esc(SOURCE_LABEL[f.data_source] || f.data_source) + '</span>');
     if (f.business_name) chips.push('<span class="chip">المكان: ' + esc(f.business_name) + '</span>');
     if (f.approval) chips.push('<span class="chip">موافقة بشرية</span>');
     if (!chips.length) chips.push('<span class="chip grey">لسه محتاجين نعرف الأساسيات</span>');
@@ -122,7 +123,7 @@
       '<section class="card">' +
         '<div class="step-head"><span class="step-num">٢</span><h2>اللي فهمته من كلامك</h2></div>' +
         '<div class="chips">' + knownChips() + '</div>' +
-        '<p class="muted" style="margin:14px 0 6px">أقرب قوالب:</p>' +
+        '<p class="muted" style="margin:14px 0 6px">أقرب حاجة جاهزة لطلبك:</p>' +
         '<div class="chips">' + top.map(function (r) {
           return '<span class="chip ' + (r === top[0] ? '' : 'grey') + '">' + esc(r.template.solution_ar) + ' · ' + esc(WF.SECTOR_LABEL[r.template.sector] || '') + '</span>';
         }).join('') + '</div>' +
@@ -136,7 +137,7 @@
             q.options.map(function (o) {
               var sel = state.answers[q.id] === o.value ? ' sel' : '';
               return '<button class="opt' + sel + '" data-qid="' + esc(q.id) + '" data-val="' + esc(o.value) + '">' +
-                esc(o.label) + (o.def ? '<span class="def">مقترح</span>' : '') + '</button>';
+                esc(o.label) + (o.def ? ' <span class="def">مقترح</span>' : '') + '</button>';
             }).join('') + '</div></div>';
         }).join('')
       : '<p class="okbox">كل حاجة مهمة كانت واضحة من كلامك · مفيش أسئلة.</p>';
@@ -145,9 +146,9 @@
       '<section class="card">' +
         '<div class="step-head"><span class="step-num">٣</span><h2>' +
           (state.questions.length ? 'أسئلة ناقصة (' + ar(state.questions.length) + ')' : 'مفيش أسئلة') + '</h2></div>' +
-        '<p class="muted" style="margin:0 0 6px">الأسئلة تحت بتغيّر شكل الورك فلو فعلًا، ومش بنسأل عن حاجة مش منطبقة على القالب اللي اتختار. فيه اختيار مقترح في كل سؤال.</p>' +
+        '<p class="muted" style="margin:0 0 6px">جاوبي على اللي تحت — كل سؤال فيه اختيار «مقترح» لو مش متأكدة. بعدها هجهزلك الملف على طول.</p>' +
         qHtml +
-        '<div class="row" style="margin-top:18px"><button class="btn" id="build">ركّب الورك فلو</button>' +
+        '<div class="row" style="margin-top:18px"><button class="btn" id="build">جهّزيلي الملف</button>' +
         '<button class="btn ghost small" id="back">رجوع</button></div>' +
       '</section>'
     );
@@ -182,14 +183,16 @@
     app.innerHTML = '';
     var head = el(
       '<section class="card" id="result-head">' +
+        '<p class="nextline">خلصت. اللي عملته في سطر: ' + esc(r.template.solution_ar || s.name) +
+          ' — الملف جاهز تنزّليه، وناقص ' + ar(((s.setup || []).length)) + ' خطوات إعداد بس قبل ما يشتغل (تحت).</p>' +
         '<div class="row" style="justify-content:space-between;align-items:flex-start">' +
           '<div><h2 class="result-name">' + esc(s.name) + '</h2>' +
           '<div class="chips"><span class="chip">القالب: ' + esc(r.template.solution_ar || r.template.name) + '</span>' +
           '<span class="chip grey">' + esc(WF.SECTOR_LABEL[r.template.sector] || '') + '</span>' +
-          '<span class="chip ' + (spec.confidence < 0.65 ? 'warn' : '') + '">' + (spec.confidence < 0.65 ? 'مش متأكد · ' : 'متطابق · ') + 'ثقة ' + ar(Math.round(spec.confidence * 100)) + '٪</span>' +
+          '<span class="chip ' + (spec.confidence < 0.65 ? 'warn' : '') + '">' + (spec.confidence < 0.65 ? 'مش متأكد قوي · ' : 'مناسب لطلبك · ') + 'ثقة ' + ar(Math.round(spec.confidence * 100)) + '٪</span>' +
           (r.fallbackUsed ? '<span class="chip grey">قالب آمن عام</span>' : '') +
           (state.demo ? '<span class="chip demo">وضع تجربة · بيانات وهمية</span>' : '') + '</div></div>' +
-          '<div class="row"><button class="btn" id="dl">نزّل ملف n8n</button>' +
+          '<div class="row"><button class="btn" id="dl">نزّلي الملف</button>' +
           '<button class="btn ghost small" id="copy">انسخ الملف</button></div>' +
         '</div>' +
         '<ul class="lines">' + s.lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>' +

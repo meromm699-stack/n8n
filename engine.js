@@ -1230,6 +1230,13 @@
 
     var sticky = wf.nodes.filter(function (n) { return n.type === 'n8n-nodes-base.stickyNote'; })[0];
     if (sticky) {
+      // نصوص القالب بتقول «كل ساعة» افتراضيًا — بنصلّحها عشان تطابق التشغيل الحقيقي
+      var cadence = spec.trigger.type === 'event' ? 'مع كل حدث جديد'
+        : (spec.trigger.every === 'hour' ? 'كل ساعة' : (spec.trigger.every === 'week' ? 'كل أسبوع' : 'كل يوم الساعة ' + spec.trigger.at));
+      wf.nodes.forEach(function (n) {
+        if (n.type !== 'n8n-nodes-base.stickyNote') return;
+        n.parameters.content = String(n.parameters.content || '').replace(/كل ساعة/g, cadence);
+      });
       sticky.parameters.content = String(sticky.parameters.content || '') +
         '\n\n🛠️ اتبنى بالمواصفات دي:\n' +
         '• القالب: ' + template.id + '\n' +
@@ -1298,16 +1305,16 @@
 
   // البلايسهولدرز اللي لازم تتحول لقيم حقيقية — كل واحد بيطلع خطوة إعداد
   var TOKEN_STEPS = [
-    { token: '<YOUR_BOT_TOKEN>', title: 'توكن بوت تيليجرام',
-      what: 'كلمي @BotFather في تيليجرام ← /newbot ← خدي التوكن (شكله أرقام:حروف) وحطيه مكان <YOUR_BOT_TOKEN> في كل نود فيه. من غير التوكن الإرسال مش هيشتغل.' },
-    { token: '<YOUR_CHAT_ID>', title: 'رقم محادثتك في تيليجرام (chat id)',
-      what: 'ابعتيله /start الأول، وبعدين افتحي api.telegram.org/bot<التوكن>/getUpdates وخدي «chat» ثم «id» — أو كلمي @userinfobot وبيقولك رقمك. حطيه مكان <YOUR_CHAT_ID>.' },
+    { token: '<YOUR_BOT_TOKEN>', title: 'كلمة سر بوت تيليجرام',
+      what: 'كلمي @BotFather في تيليجرام ← ابعتي /newbot ← هيبعتلك كلمة سر طويلة. حطيها مكان الخانة اللي مكتوب فيها <YOUR_BOT_TOKEN>. من غيرها الرسايل مش هتتبعت.' },
+    { token: '<YOUR_CHAT_ID>', title: 'رقم محادثتك في تيليجرام',
+      what: 'ابعتيله /start الأول، وبعدين كلمي @userinfobot في تيليجرام وهو هيقولك رقمك، وحطيه مكان <YOUR_CHAT_ID>. ده الرقم اللي الرسايل هتروحله.' },
     { token: 'PUT_SHEET_ID_HERE', title: 'آيدي شيت جوجل',
-      what: 'افتحي الشيت ← من اللينك خدي الجزء اللي بين /d/ و /edit وحطيه مكان PUT_SHEET_ID_HERE. وبعدها راجعي أسماء التابات والأعمدة في «⚙️ عدّلي هنا» لو مختلفة عن الافتراضي.' },
-    { token: 'PUT_WHATSAPP_PHONE_NUMBER_ID_HERE', title: 'WhatsApp Phone number ID',
-      what: 'Meta for Developers ← WhatsApp ← API Setup ← Phone number ID، وحطيه مكان PUT_WHATSAPP_PHONE_NUMBER_ID_HERE.' },
-    { token: 'WA_PHONE_NUMBER_ID', title: 'WhatsApp Phone number ID',
-      what: 'Meta for Developers ← WhatsApp ← API Setup ← Phone number ID، وحطيه في WA_PHONE_NUMBER_ID جوه «⚙️ عدّلي هنا».' },
+      what: 'افتحي الشيت بتاعك ← من اللينك خدي الجزء الطويل اللي بين /d/ و /edit ← وحطيه مكان الخانة اللي مكتوب فيها PUT_SHEET_ID_HERE. وبعدها راجعي أسماء التابات والأعمدة جوه «⚙️ عدّلي هنا» لو مختلفة.' },
+    { token: 'PUT_WHATSAPP_PHONE_NUMBER_ID_HERE', title: 'رقم واتساب بيزنس',
+      what: 'لو هتستخدمي واتساب: من صفحة ميتا بتاعة واتساب خدي رقم التعريف بتاع الرقم (Phone number ID) وحطيه مكان الخانة اللي مكتوب فيها PUT_WHATSAPP_PHONE_NUMBER_ID_HERE.' },
+    { token: 'WA_PHONE_NUMBER_ID', title: 'رقم واتساب بيزنس',
+      what: 'لو هتستخدمي واتساب: من صفحة ميتا بتاعة واتساب خدي رقم التعريف بتاع الرقم (Phone number ID) وحطيه في خانة WA_PHONE_NUMBER_ID جوه «⚙️ عدّلي هنا».' },
     { token: 'PUT_REVIEW_LINK_HERE', title: 'لينك التقييم',
       what: 'لينك تقييم المكان (Google Review أو غيره) مكان PUT_REVIEW_LINK_HERE.' },
     { token: 'اسم المكان', title: 'اسم المكان',
@@ -1347,12 +1354,12 @@
       var r = credRuleFor(n);
       if (!r || seenCred[r.title]) return;
       seenCred[r.title] = 1;
-      push({ title: 'ربط ' + r.title, where: 'نود «' + displayName(n.name) + '»', what: r.how });
+      push({ title: 'ربط ' + r.title, where: 'جوه خطوة «' + displayName(n.name) + '»', what: r.how });
     });
     var toks = scanTokens(wf);
     Object.keys(toks).forEach(function (k) {
       var it = toks[k];
-      var where = 'نود «' + displayName(it.nodes[0]) + '»' + (it.nodes.length > 1 ? ' و' + ar(it.nodes.length - 1) + ' نود تاني' : '');
+      var where = 'جوه خطوة «' + displayName(it.nodes[0]) + '»' + (it.nodes.length > 1 ? ' وخطوة تانية كمان' : '');
       push({ title: it.step.title, where: where, what: it.step.what });
     });
     var cfgNode = findConfigNode(wf);
@@ -1377,14 +1384,14 @@
         if (TOKEN_STEPS.some(function (t) { return t.token === key || t.token === short; })) return;
         out.push({
           title: 'قيمة مطلوبة: ' + short,
-          where: 'نود «' + displayName(cfgNode.name) + '» ← ' + key,
+          where: 'جوه خطوة «' + displayName(cfgNode.name) + '» ← ' + key,
           what: (SETUP_HINT[short] ? SETUP_HINT[short] + ' — ' : '') + 'بدّلي «' + v + '» بالقيمة الحقيقية'
         });
       });
     }
     push({
       title: 'شغّلي وجرّبي', where: 'زر التشغيل فوق',
-      what: 'شغّلي الورك فلو مرة وشوفي نتيجة «📤 النتيجة». وبعد ما تربطي الحسابات، شيل علامة الوقف (Deactivate) عن النودز اللي عليها 🔑 وشغّليه تاني — قبل كده الورك فلو بيشتغل ببيانات تجربة.'
+      what: 'شغّلي الورك فلو مرة وشوفي «📤 النتيجة». وبعد ما تربطي حساباتك، شيل علامة الإيقاف عن الخطوات اللي عليها 🔑 وشغّليه تاني — قبل كده بيشتغل ببيانات تجربة.'
     });
     return out;
   }
@@ -1402,7 +1409,7 @@
       var pos = n.position || [0, 0];
       wf.nodes.push({
         parameters: {
-          content: '🔑 محتاج ربط: ' + r.title + '\n' + r.how + '\n\nالنود «' + displayName(n.name) + '» متوقف لحد ما تربطي الحساب. الورك فلو شغال من غيره ببيانات تجربة، وبعد الربط شيل علامة الوقف من على النود.',
+          content: '🔑 محتاج ربط: ' + r.title + '\n' + r.how + '\n\nالخطوة «' + displayName(n.name) + '» متوقفة لحد ما تربطي الحساب. الورك فلو بيشتغل من غيرها ببيانات تجربة، وبعد الربط شيل علامة الإيقاف عنها.',
           height: 220, width: 380, color: 5
         },
         id: newId(), name: '🔑 ربط: ' + r.title,
@@ -2401,6 +2408,8 @@
 
     var steps = [];
     order.forEach(function (n) {
+      // خطوات البيانات التجريبية مش جزء من الشغل الحقيقي — مش بنعرضها
+      if (/بيانات تجربه|بيانات تجربة/.test(norm(n.name || ''))) return;
       var d = describeNode(n, cfgJson, spec);
       if (d && steps.indexOf(d) === -1) steps.push(d);
     });
