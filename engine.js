@@ -1,7 +1,7 @@
 /* ============================================================================
    مولّد الورك فلو v2 · المحرّك
    الفكرة: النموذج (أو المحرّك هنا) بيفهم المشكلة ويملا «مواصفات» صغيرة،
-   والكود بيركّب ملف n8n من القوالب الـ٥٤ المجرّبة، وبعدين ٨ فحوص آلية.
+   والكود بيركّب ملف n8n من القوالب المجرّبة، وبعدين ١٠ فحوص آلية (٩ على الملف + ١ تجربة تشغيل).
    ========================================================================== */
 (function (root, factory) {
   var api = factory(root);
@@ -73,12 +73,17 @@
   }
 
   var PLACEHOLDERS = {
-    sheet: '1AqfGoUq7-PPlMSXKC8aJQU_fw_mBG6BKX3F_vuZ2Ylw',
+    // مفيش آيدي شيت حقيقي جوه التطبيق · ده placeholder واضح بيتغيّر في نود «⚙️ عدّلي هنا»
+    sheet: 'PUT_SHEET_ID_HERE',
     telegram: '<YOUR_CHAT_ID>',
     whatsapp: 'PUT_WHATSAPP_PHONE_NUMBER_ID_HERE',
     business: 'اسم المكان',
     review: 'PUT_REVIEW_LINK_HERE'
   };
+
+  // عدد الفحوص ثابت ومعلن: ٩ على الملف نفسه + ١ تجربة تشغيل على صفوف وهمية
+  var CHECKS_ON_FILE = 9;
+  var CHECK_COUNT = CHECKS_ON_FILE + 1;
 
   var STOP_STATUSES = {
     paid: ['مسدد', 'مدفوع', 'اتقفل', 'تم الدفع'],
@@ -204,12 +209,51 @@
   var SOURCE_KW = {
     google_sheets: ['شيت', 'جوجل شيت', 'جوجل شيتس', 'اكسل', 'excel', 'google sheet', 'سبريد'],
     system: ['نظام', 'برنامج', 'crm', 'ابليكيشن', 'ابلكيشن'],
-    paper: ['ورق', 'دفتر', 'دفاتر', 'ورقيات', 'كشكول'],
+    paper: ['ورق', 'دفتر', 'دفاتر', 'ورقيات', 'كشكول', 'paper'],
     whatsapp_only: ['واتساب بس', 'كل حاجه علي الواتساب', 'الرسايل علي الواتساب']
   };
 
   var APPROVAL_KW = ['موافقه', 'يوافق', 'مراجعه قبل الارسال', 'قبل ما يتبعت', 'اشوف الرساله', 'اوافق', 'مراجعه بشريه'];
   var SUCCESS_KW = { confirmed: ['تاكيد', 'يتاكد', 'اكد'], paid: ['دفع', 'يسدد', 'سداد'], reply: ['رد', 'يرد'], report: ['تقرير', 'ملخص'] };
+
+  /* نفي: «مفيش واتساب» أو «من غير شيت» مش طلب للقناة/المصدر ده */
+  var NEGATORS = ['بدون', 'من غير', 'منغير', 'مفيش', 'مافيش', 'بلاش', 'مش عايز', 'مش عاوز', 'بلا', 'متحطش', 'بعيد عن', 'مش هستخدم', 'لا استخدم', 'no', 'without', 'not'];
+
+  function negatedBefore(normText, kw) {
+    var k = norm(kw);
+    if (!k) return false;
+    var idx = normText.indexOf(k);
+    if (idx === -1) return false;
+    var pre = normText.slice(Math.max(0, idx - 26), idx);
+    for (var i = 0; i < NEGATORS.length; i++) {
+      var neg = norm(NEGATORS[i]);
+      if (!neg) continue;
+      var isLatin = /^[a-z]/.test(neg);
+      var hit = isLatin ? new RegExp('\\b' + neg + '\\b').test(pre) : pre.indexOf(neg) !== -1;
+      if (hit) return true;
+    }
+    var post = normText.slice(idx + k.length, idx + k.length + 8);
+    return /^\s*(مش|بلاش|مفيش|لا)(\s|$)/.test(post);
+  }
+
+  function hoursFromText(t) {
+    if (!t || t.indexOf('قبل') === -1) return null;
+    var m = t.match(/قبل[^\d]{0,14}?(\d{1,3})\s*(ساعه|ساعات|يوم|ايام|اسبوع|اسابيع)/);
+    if (m) {
+      var n = parseInt(m[1], 10);
+      if (/ساع/.test(m[2])) return n;
+      if (/اسبوع|اسابيع/.test(m[2])) return n * 168;
+      return n * 24;
+    }
+    if (/ساعتين|ساعتان|اتنين ساعه/.test(t)) return 2;
+    if (/بساعه|ساعه واحده|ساعه قبل/.test(t)) return 1;
+    if (/تلات ساعات|ثلاث ساعات/.test(t)) return 3;
+    if (/يومين|بيومين/.test(t)) return 48;
+    if (/بيوم|يوم واحد|يوم قبل|يوم المعاد/.test(t)) return 24;
+    if (/اسبوعين/.test(t)) return 336;
+    if (/اسبوع قبل|باسبوع|اسبوع المعاد/.test(t)) return 168;
+    return null;
+  }
 
   function extractFacts(text) {
     var raw = String(text || '');
@@ -224,9 +268,22 @@
       if (hit) { facts.intents.push(k); facts.matched['intent:' + k] = hit; }
     });
     var ch = null;
-    Object.keys(CHANNEL_KW).forEach(function (k) { var h = has(raw, CHANNEL_KW[k]); if (h && !ch) { ch = k; facts.matched['channel:' + k] = h; } });
+    var nt = norm(raw);
+    facts.excluded_channels = [];
+    facts.excluded_sources = [];
+    Object.keys(CHANNEL_KW).forEach(function (k) {
+      var h = has(raw, CHANNEL_KW[k]);
+      if (!h) return;
+      if (negatedBefore(nt, h)) { if (facts.excluded_channels.indexOf(k) === -1) facts.excluded_channels.push(k); return; }
+      if (!ch) { ch = k; facts.matched['channel:' + k] = h; }
+    });
     facts.channel = ch;
-    Object.keys(SOURCE_KW).forEach(function (k) { var h = has(raw, SOURCE_KW[k]); if (h && !facts.data_source) { facts.data_source = k; facts.matched['source:' + k] = h; } });
+    Object.keys(SOURCE_KW).forEach(function (k) {
+      var h = has(raw, SOURCE_KW[k]);
+      if (!h) return;
+      if (negatedBefore(nt, h)) { if (facts.excluded_sources.indexOf(k) === -1) facts.excluded_sources.push(k); return; }
+      if (!facts.data_source) { facts.data_source = k; facts.matched['source:' + k] = h; }
+    });
     var ap = has(raw, APPROVAL_KW);
     if (ap) { facts.approval = true; facts.matched['approval'] = ap; }
 
@@ -243,18 +300,10 @@
     var hourM = t.match(/الساعه\s*(\d{1,2})/);
     if (hourM && facts.trigger) facts.trigger.at_hour = Math.min(23, parseInt(hourM[1], 10));
 
-    var hb = null;
-    var m = t.match(/قبل\s*(\d{1,3})\s*(ساعه|ساعات|يوم|ايام|يومين|اسبوع)/);
-    if (m) {
-      var n = parseInt(m[1], 10);
-      if (/ساع/.test(m[2])) hb = n;
-      else if (/يومين/.test(m[2])) hb = n * 24;
-      else if (/اسبوع/.test(m[2])) hb = n * 24 * 7;
-      else hb = n * 24;
-    } else if (/قبل يوم|قبلها بيوم|يوم قبل/.test(t)) hb = 24;
-    else if (/قبل 3 ساعات|قبل تلات ساعات|قبل ساعتين/.test(t)) hb = 3;
-    else if (/قبل اسبوع/.test(t)) hb = 168;
-    facts.hours_before = hb;
+    facts.hours_before = hoursFromText(t);
+    facts.second_hours = null;
+    var sm = t.match(/(تذكير تاني|تذكير ثاني|تاني قبل)[^\d]{0,16}?(\d{1,3})\s*(ساعه|ساعات|يوم)/);
+    if (sm) facts.second_hours = /ساع/.test(sm[3]) ? parseInt(sm[2], 10) : parseInt(sm[2], 10) * 24;
 
     if (/دفع|سدد|مسدد|مدفوع/.test(t)) facts.stops.push('paid');
     if (/اكد|تاكيد/.test(t)) facts.stops.push('confirmed');
@@ -324,6 +373,44 @@
     return rows;
   }
 
+  /* ---------- فهم الطلب: أقدر أبني عليه ولا لأ؟ ---------- */
+
+  function assessRequest(text, facts, rank) {
+    facts = facts || extractFacts(text);
+    rank = rank || rankTemplates(facts);
+    var top = (rank && rank[0]) || { score: 0, template: null };
+    var vocab = Object.keys(facts.matched || {}).length;
+    var constraints = (facts.data_source ? 1 : 0) + (facts.channel ? 1 : 0) +
+      (facts.excluded_channels || []).length + (facts.excluded_sources || []).length;
+    var hasTarget = facts.sectors.length > 0 || facts.intents.length > 0;
+    var out = { score: top.score, vocab: vocab, hasTarget: hasTarget, constraints: constraints };
+    if (hasTarget && top.score >= 12) { out.mode = 'template'; return out; }
+    if (hasTarget && top.score >= 6) { out.mode = 'template'; out.weak = true; return out; }
+    // تشابه قوي في الكلام مع قالب معيّن (٥ كلمات مشتركة) · إشارة كافية بس بتتحاج مراجعة
+    if (top.score >= 15) { out.mode = 'template'; out.weak = true; return out; }
+    if (constraints >= 1) { out.mode = 'constrained'; return out; }
+    out.mode = 'refuse';
+    return out;
+  }
+
+  function refusalText(assess, facts) {
+    return {
+      title: 'مش قادر أفهم المشكلة من الكلام ده',
+      message: 'مفيش في الكلام حاجة أعرف أبني عليها ورك فلو: مش لاقي نوع الشغل (عيادة، صيدلية، متجر، شحن...) ولا الهدف (تذكير، تحصيل، تقرير...). عشان كده مش هختار قالب على التخمين، ومش هقول إن الفحوص عدّت.',
+      what: [
+        'اكتب نوع شغلك: عيادة، صيدلية، مطعم، صالون، متجر، مكتب، مركز تعليمي، عقارات، شحن، ورشة...',
+        'واكتب المشكلة نفسها: مين بينسى إيه، أو إيه اللي بيتأخر، أو إيه اللي محتاج متابعة.',
+        'ولو عندك شرط (ورق بس، مفيش واتساب، قبل الموعد بساعتين) اكتبه وأنا هحترمه.'
+      ],
+      got: {
+        sectors: facts.sectors, intents: facts.intents,
+        data_source: facts.data_source, channel: facts.channel,
+        excluded_channels: facts.excluded_channels, excluded_sources: facts.excluded_sources
+      },
+      score: assess.score
+    };
+  }
+
   /* ---------- الأسئلة: اختيارات جاهزة، وبنحسب اللي معروف ---------- */
 
   var QUESTIONS = [
@@ -352,10 +439,22 @@
       options: [
         { value: '24', label: 'قبل يوم', def: true },
         { value: '3', label: 'قبل ٣ ساعات' },
+        { value: '2', label: 'قبل ساعتين' },
+        { value: '1', label: 'قبل ساعة' },
         { value: '48', label: 'قبل يومين' },
         { value: '168', label: 'قبل أسبوع' }
       ],
       known: function (f) { return f.hours_before != null ? String(f.hours_before) : null; }
+    },
+    {
+      id: 'second_timing', text: 'ولو فيه تذكير تاني، يبقى قبل المعاد بكام؟', impact: 5, onlyIf: 'timing',
+      options: [
+        { value: '3', label: 'قبل ٣ ساعات', def: true },
+        { value: '2', label: 'قبل ساعتين' },
+        { value: '1', label: 'قبل ساعة' },
+        { value: 'none', label: 'مفيش تذكير تاني' }
+      ],
+      known: function (f) { return f.second_hours != null ? String(f.second_hours) : null; }
     },
     {
       id: 'channel', text: 'الرسالة تروح لمين وبأنهي قناة؟', impact: 8,
@@ -436,6 +535,15 @@
     if (t && (t.trigger === 'form' || t.trigger === 'webhook') && trigType !== 'event') trigType = 'event';
 
     var hb = answers.timing ? parseInt(answers.timing, 10) : (facts.hours_before != null ? facts.hours_before : 24);
+    if (isNaN(hb)) hb = 24;
+
+    // التذكير التاني: من الإجابة، وإلا من الكلام، وإلا ٣ ساعات · و«مفيش» = -1 (مقفول)
+    var hb2;
+    if (answers.second_timing === 'none') hb2 = -1;
+    else if (answers.second_timing != null && answers.second_timing !== '') hb2 = parseInt(answers.second_timing, 10);
+    else if (facts.second_hours != null) hb2 = facts.second_hours;
+    else hb2 = 3;
+    if (hb2 > 0 && hb2 >= hb) hb2 = -1; // التذكير التاني لازم يبقى أقرب للمعاد من الأول
 
     var stops = [];
     var s = answers.stop || 'paid_confirmed';
@@ -446,15 +554,20 @@
     if (facts.stops.indexOf('already') !== -1 && stops.indexOf('already') === -1) stops.push('already');
 
     var channel = answers.channel || (facts.channel === 'telegram' ? 'owner_only' : 'whatsapp_owner');
+    var exCh = facts.excluded_channels || [];
+    // «مفيش واتساب» شرط صريح · بيمنع مسار الواتساب حتى لو الإجابة الافتراضية اختارته
+    if (exCh.indexOf('whatsapp') !== -1) channel = 'owner_only';
     var ds = answers.data_source || facts.data_source || 'google_sheets';
+    // اللي اتقال في الكلام أهم من الإجابة الافتراضية
+    if (facts.data_source && (!answers.data_source || answers.data_source === 'google_sheets')) ds = facts.data_source;
 
     var spec = {
       template_id: t ? t.id : null,
       sector: t ? t.sector : (facts.sectors[0] || null),
       trigger: { type: trigType, every: trigType === 'schedule' ? every : null, at: '09:00' },
-      data_source: ds === 'system' ? 'system_api' : (ds === 'paper' ? 'google_sheets' : ds),
+      data_source: ds === 'system' ? 'system_api' : ds,
       channel: channel,
-      timing: { hours_before: hb },
+      timing: { hours_before: hb, second_hours: hb2 },
       stop_conditions: stops,
       settings: {
         business_name: facts.business_name || PLACEHOLDERS.business,
@@ -626,16 +739,16 @@
     return found;
   }
 
-  function reminderEdit(key, raw, hb) {
+  function reminderEdit(key, raw, hb, hb2) {
     var k = String(key).toLowerCase().replace(/_/g, '');
+    var second = (hb2 == null) ? -1 : hb2;
     if (k === 'remindershours') {
-      var arr = String(raw).replace(/[\[\]]/g, '').split(',').map(function (x) { return parseInt(x, 10); }).filter(function (x) { return !isNaN(x); });
       var nv = [hb];
-      if (arr.length > 1 && hb > 3) nv.push(3);
+      if (second > 0) nv.push(second);
       return nv;
     }
     if (k === 'remind1hours' || k === 'remindhoursbefore' || k === 'hoursbefore') return hb;
-    if (k === 'remind2hours') return hb <= 3 ? hb : null;
+    if (k === 'remind2hours') return second > 0 ? second : -1;
     return null;
   }
 
@@ -941,7 +1054,7 @@
       if (hb != null) {
         model.entries.forEach(function (e) {
           if (isReminderHoursKey(e.key)) {
-            var v = reminderEdit(e.key, e.raw, hb);
+            var v = reminderEdit(e.key, e.raw, hb, spec.timing.second_hours);
             if (v != null) edits.push({ key: e.key, value: v });
           }
           if (isDaysKey(e.key) && hb % 24 === 0) edits.push({ key: e.key, value: hb / 24 });
@@ -1045,6 +1158,13 @@
     var guardNote = injectDedupeGuard(wf, spec, newId);
     if (guardNote) { notes.push(guardNote); patches.push({ where: 'منع التكرار', key: 'guard', from: '(مفيش)', to: 'نود 🚫 منع التكرار' }); }
 
+    // 6.6) مسار المريض (قوالب التذكير): استثناء الملغي + سؤال تأكيد + رد واتساب
+    var patientNote = ensurePatientConfirm(wf, spec, newId, template);
+    if (patientNote) {
+      notes.push(patientNote);
+      patches.push({ where: 'مسار المريض', key: 'confirm_cancel', from: '(مفيش)', to: '❌ استثناء الملغي + ✅ تأكيد + 💬 رد واتساب' });
+    }
+
     var mainSends = customerSendNodes(wf);
     var alertName = '⚠️ تنبيه فشل الإرسال';
     if (mainSends.length) {
@@ -1135,6 +1255,14 @@
     return null;
   }
 
+  function hoursLabel(n) {
+    n = Number(n);
+    if (n === 1) return 'ساعة واحدة';
+    if (n === 2) return 'ساعتين';
+    if (n >= 3 && n <= 10) return n + ' ساعات';
+    return n + ' ساعة';
+  }
+
   function arSteps(n) {
     if (n === 1) return 'خطوة واحدة';
     if (n === 2) return 'خطوتين';
@@ -1165,7 +1293,7 @@
       flat.forEach(function (pair) {
         var key = pair[0], v = pair[1];
         if (typeof v !== 'string') return;
-        if (!/PUT_|هنا|حطي/.test(v)) return;
+        if (!/PUT_|هنا|حطي|<YOUR_/.test(v)) return;
         var short = key.split('.').pop();
         out.push({
           title: 'قيمة مطلوبة: ' + short,
@@ -1368,11 +1496,16 @@
           var vals = Array.isArray(v) ? v : [v];
           vals.forEach(function (x) {
             reminderVals.push(x);
-            if (typeof x !== 'number' || x < 0 || x > 8760) tzProblems.push('قيمة ساعات غريبة في ' + k + ': ' + x);
+            if (typeof x !== 'number' || x < -1 || x > 8760) tzProblems.push('قيمة ساعات غريبة في ' + k + ': ' + x);
           });
         }
       });
       if (reminderVals.length && reminderVals.indexOf(hb) === -1) tzProblems.push('مفيش تذكير قبل ' + hb + ' ساعة (الموجود: ' + reminderVals.join('، ') + ')');
+      var sec = spec.timing ? spec.timing.second_hours : null;
+      if (reminderVals.length > 1 && sec != null) {
+        if (sec > 0 && reminderVals.indexOf(sec) === -1) tzProblems.push('التذكير التاني مش قبل ' + sec + ' ساعة (الموجود: ' + reminderVals.join('، ') + ')');
+        if (sec === -1 && reminderVals.indexOf(-1) === -1) tzProblems.push('التذكير التاني المفروض مقفول بس لسه شغال (الموجود: ' + reminderVals.join('، ') + ')');
+      }
     }
     var trigNow = triggerNodes(wf)[0];
     if (trigNow && trigNow.type === 'n8n-nodes-base.scheduleTrigger') {
@@ -1479,7 +1612,7 @@
           model.entries.forEach(function (e) {
             if (keyGroup(e.key) === 'timezone') edits.push({ key: e.key, value: spec.settings.timezone });
             if (isReminderHoursKey(e.key)) {
-              var rv = reminderEdit(e.key, e.raw, spec.timing.hours_before);
+              var rv = reminderEdit(e.key, e.raw, spec.timing.hours_before, spec.timing.second_hours);
               if (rv != null) edits.push({ key: e.key, value: rv });
             }
           });
@@ -1721,6 +1854,13 @@
       });
       if (afterRead) best = n;
     });
+    if (!best) {
+      wf.nodes.forEach(function (n) {
+        if (best || n.type !== 'n8n-nodes-base.code' || n === cfgNode) return;
+        var js = String(n.parameters.jsCode || '');
+        if (js.indexOf('$input') !== -1) best = n;
+      });
+    }
     return best;
   }
 
@@ -1819,6 +1959,311 @@
 
     if (out.empty_input === 'fail' || out.fake_rows === 'fail') out.status = 'fail';
     return out;
+  }
+
+  /* ---------- مسار المريض: تأكيد + استثناء الملغي + رد واتساب ---------- */
+
+  var CANCEL_WORDS = ['ملغي', 'ملغى', 'اتلغى', 'الغاء', 'اعتذر', 'مش جاي', 'مش هيجي', 'مش حاضر', 'cancel', 'no-show', 'noshow'];
+
+  function ensurePatientConfirm(wf, spec, newId, template) {
+    var tags = String(((template && template.tags) || []).join(','));
+    if (!/reminder|appointments|no_show/.test(tags)) return null;
+    var waSends = customerSendNodes(wf).filter(function (n) { return n.type === 'n8n-nodes-base.httpRequest'; });
+    if (!waSends.length) return null;
+    var send = waSends[0];
+    if (wf.nodes.some(function (n) { return n.name === '💬 ابعت تأكيد للمريض'; })) return null;
+
+    var preds = [];
+    Object.keys(wf.connections).forEach(function (from) {
+      (wf.connections[from].main || []).forEach(function (outs) {
+        (outs || []).forEach(function (o) { if (o.node === send.name) preds.push(from); });
+      });
+    });
+    var byName = {};
+    wf.nodes.forEach(function (n) { byName[n.name] = n; });
+    function upstreamCode(start) {
+      var queue = [start], seen = {};
+      for (var hop = 0; hop < 6 && queue.length; hop++) {
+        var next = [];
+        for (var i = 0; i < queue.length; i++) {
+          var nm = queue[i];
+          if (seen[nm]) continue;
+          seen[nm] = 1;
+          var node = byName[nm];
+          if (node && node.type === 'n8n-nodes-base.code' && node !== findConfigNode(wf)) return nm;
+          Object.keys(wf.connections).forEach(function (from) {
+            (wf.connections[from].main || []).forEach(function (outs) {
+              (outs || []).forEach(function (o) { if (o.node === nm && !seen[from]) next.push(from); });
+            });
+          });
+        }
+        queue = next;
+      }
+      return null;
+    }
+    var decisionName = upstreamCode(send.name);
+    if (!decisionName) return null;
+
+    var cfgNode = findConfigNode(wf);
+    if (!cfgNode) return null;
+    var readNode = wf.nodes.filter(function (n) {
+      return n.type === 'n8n-nodes-base.googleSheets' && (!n.parameters || n.parameters.operation !== 'append');
+    })[0];
+    var readName = readNode ? readNode.name : null;
+
+    // مفتاح قالب التأكيد: لو مش موجود في نود الإعدادات بنضيفه placeholder واضح
+    var cfgJs = String(cfgNode.parameters.jsCode);
+    if (cfgJs.indexOf('WA_TEMPLATE_CONFIRM') === -1) {
+      var anchor = cfgJs.match(/(const\s+WA_TEMPLATE_24H\s*=\s*["'][^"']*["'];)/);
+      if (anchor) {
+        cfgJs = cfgJs.replace(anchor[1], anchor[1] + '\nconst WA_TEMPLATE_CONFIRM = "PUT_WA_TEMPLATE_CONFIRM_HERE"; // قالب معتمد في ميتا بيسأل المريض يأكد');
+        cfgNode.parameters.jsCode = cfgJs;
+      }
+    }
+    var hasConfirmKey = String(cfgNode.parameters.jsCode).indexOf('WA_TEMPLATE_CONFIRM') !== -1;
+
+    var helpers = [
+      '// 🧰 مساعدات: بتخلي الكود يشتغل حتى لو الشيت مش متوصل',
+      'const __stub = { all: function () { return []; }, first: function () { return { json: {} }; }, last: function () { return { json: {} }; }, item: { json: {} } };',
+      'function __node(n) { try { return $(n); } catch (e) { return __stub; } }',
+      'function __rows(n) { try { const r = $(n).all(); if (r && r.length) return r; } catch (e) {} return $input.all(); }'
+    ].join('\n');
+
+    var cancelCode = [
+      '// ❌ استثناء الملغي: بيتأكد من حالة الموعد في الشيت قبل أي إرسال',
+      helpers,
+      "const cfg = __node('" + cfgNode.name + "').first().json;",
+      (readName ? "const appts = __rows('" + readName + "').map(function (i) { return i.json; });" : 'const appts = [];'),
+      'const CANCEL = ' + JSON.stringify(CANCEL_WORDS) + ';',
+      'const COL = cfg.COL || {};',
+      "const stKey = COL.status || 'الحالة';",
+      "const dKey = COL.date || 'التاريخ';",
+      "const pKey = COL.phone || 'الموبايل';",
+      "function digits(v) { return String(v == null ? '' : v).replace(/[^0-9]/g, ''); }",
+      "function dmy(v) {",
+      "  var s = String(v == null ? '' : v).trim();",
+      '  var m = s.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/);',
+      "  if (m) return Number(m[3]) + '/' + Number(m[2]);",
+      '  m = s.match(/^(\\d{1,2})[\\/\\-.](\\d{1,2})/);',
+      "  if (m) return Number(m[1]) + '/' + Number(m[2]);",
+      "  return '';",
+      '}',
+      'var blocked = {};',
+      'for (var i = 0; i < appts.length; i++) {',
+      '  var a = appts[i] || {};',
+      "  var st = String(a[stKey] || '');",
+      '  var isCancel = false;',
+      '  for (var w = 0; w < CANCEL.length; w++) { if (st.indexOf(CANCEL[w]) !== -1) { isCancel = true; break; } }',
+      '  if (!isCancel) continue;',
+      "  blocked[digits(a[pKey]) + '|' + dmy(a[dKey])] = 1;",
+      '}',
+      'var items = $input.all().map(function (i) { return i.json; });',
+      'return items.filter(function (it) {',
+      "  var day = String(it.when || '').split(' ')[0].split('/');",
+      "  var k2 = digits(it.phone) + '|' + Number(day[0]) + '/' + Number(day[1]);",
+      '  return !blocked[k2];',
+      '});'
+    ].join('\n');
+
+    var confirmCode = [
+      '// ✅ تجهيز رسالة التأكيد: بتتبعت قبل التذكير عشان المريض يأكد أو يلغي',
+      helpers,
+      "const cfg = __node('" + cfgNode.name + "').first().json;",
+      'const items = $input.all().map(function (i) { return i.json; });',
+      'return items.map(function (it) {',
+      '  var out = Object.assign({}, it);',
+      "  out.needs_confirm = String(it.kind || '') === '24h';",
+      '  if (out.needs_confirm) {',
+      '    out.wa_confirm_payload = {',
+      "      messaging_product: 'whatsapp',",
+      '      to: it.phone,',
+      "      type: 'template',",
+      '      template: {',
+      "        name: cfg.WA_TEMPLATE_CONFIRM || cfg.WA_TEMPLATE_24H,",
+      "        language: { code: cfg.WA_TEMPLATE_LANG || 'ar' },",
+      "        components: [{ type: 'body', parameters: [{ type: 'text', text: it.patient }, { type: 'text', text: it.when }] }]",
+      '      }',
+      '    };',
+      '  }',
+      '  return out;',
+      '});'
+    ].join('\n');
+
+    var sendPos = send.position || [0, 0];
+    var cancelName = '❌ استثناء الملغي';
+    var confirmName = '✅ تجهيز رسالة التأكيد';
+    var ifName = '❓ محتاج تأكيد؟';
+    var confirmSendName = '💬 ابعت تأكيد للمريض';
+
+    wf.nodes.push({
+      parameters: { mode: 'runOnceForAllItems', language: 'javaScript', jsCode: cancelCode },
+      id: newId(), name: cancelName, type: 'n8n-nodes-base.code', typeVersion: 2,
+      position: [sendPos[0] - 900, sendPos[1] - 160]
+    });
+    wf.nodes.push({
+      parameters: { mode: 'runOnceForAllItems', language: 'javaScript', jsCode: confirmCode },
+      id: newId(), name: confirmName, type: 'n8n-nodes-base.code', typeVersion: 2,
+      position: [sendPos[0] - 680, sendPos[1] - 160]
+    });
+    wf.nodes.push({
+      parameters: {
+        conditions: {
+          options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' },
+          conditions: [{
+            id: 'c1',
+            leftValue: '={{ $json.needs_confirm }}',
+            rightValue: true,
+            operator: { type: 'boolean', operation: 'true', singleValue: true }
+          }],
+          combinator: 'and'
+        },
+        options: {}
+      },
+      id: newId(), name: ifName, type: 'n8n-nodes-base.if', typeVersion: 2.3,
+      position: [sendPos[0] - 460, sendPos[1] - 160]
+    });
+    wf.nodes.push({
+      parameters: {
+        method: 'POST',
+        url: (send.parameters && send.parameters.url) || '=https://graph.facebook.com/{{ $(\'⚙️ عدّلي هنا\').first().json.WA_API_VERSION }}/{{ $(\'⚙️ عدّلي هنا\').first().json.WA_PHONE_NUMBER_ID }}/messages',
+        authentication: 'genericCredentialType',
+        genericAuthType: 'httpHeaderAuth',
+        sendBody: true,
+        specifyBody: 'json',
+        jsonBody: '={{ JSON.stringify($json.wa_confirm_payload) }}',
+        options: {}
+      },
+      id: newId(), name: confirmSendName, type: 'n8n-nodes-base.httpRequest', typeVersion: 4.3,
+      position: [sendPos[0] - 240, sendPos[1] - 200],
+      notes: 'رسالة التأكيد للمريض على واتساب (قالب معتمد في ميتا). محتاجة نفس Credential بتاع الإرسال.'
+    });
+
+    // إعادة الوصل: القرار ← استثناء الملغي ← تجهيز التأكيد ← (محتاج تأكيد؟) ← ابعت تأكيد ← ابعت التذكير
+    preds.forEach(function (p) {
+      (wf.connections[p].main || []).forEach(function (arr) {
+        arr.forEach(function (o) { if (o.node === send.name) o.node = cancelName; });
+      });
+    });
+    wf.connections[cancelName] = { main: [[{ node: confirmName, type: 'main', index: 0 }]] };
+    wf.connections[confirmName] = { main: [[{ node: ifName, type: 'main', index: 0 }]] };
+    wf.connections[ifName] = { main: [[{ node: confirmSendName, type: 'main', index: 0 }], [{ node: send.name, type: 'main', index: 0 }]] };
+    wf.connections[confirmSendName] = { main: [[{ node: send.name, type: 'main', index: 0 }]] };
+
+    if (!hasConfirmKey) return 'مسار المريض: اتضاف استثناء الملغي والتأكيد، بس مفيش قالب تأكيد معتمد في نود الإعدادات · حطيه في WA_TEMPLATE_CONFIRM.';
+    return 'مسار المريض: استثناء الملغي (❌) + سؤال تأكيد للمريض (✅) + رسالة تأكيد واتساب (💬) قبل التذكير.';
+  }
+
+  /* ---------- القالب اليدوي: بيانات من فورم، من غير شيت ---------- */
+
+  function manualIntakeTemplate() {
+    var cfgCode = [
+      "// ⚙️ عدّلي هنا · إعدادات المتابعة اليدوية (من غير شيت)",
+      "const CFG = {",
+      "  placeName: 'اسم المكان',",
+      "  timezone: 'Africa/Cairo',",
+      "  remindersHours: [24, 3],",
+      "  telegramChatId: '<YOUR_CHAT_ID>',",
+      "  whatsappPhoneNumberId: 'PUT_WHATSAPP_PHONE_NUMBER_ID_HERE',",
+      "  waApiVersion: 'v22.0',",
+      "  waTemplateConfirm: 'PUT_WA_TEMPLATE_CONFIRM_HERE',",
+      "  waTemplateLang: 'ar',",
+      "  countryCode: '20',",
+      "};",
+      "return [{ json: CFG }];"
+    ].join('\n');
+
+    var computeCode = [
+      '// 🧠 بيحسب معاد التذكير من اللي اتكتب في الفورم',
+      'const __stub = { all: function () { return []; }, first: function () { return { json: {} }; }, last: function () { return { json: {} }; }, item: { json: {} } };',
+      'function __node(n) { try { return $(n); } catch (e) { return __stub; } }',
+      "const cfg = __node('⚙️ عدّلي هنا').first().json;",
+      "function digits(v) { return String(v == null ? '' : v).replace(/[^0-9]/g, ''); }",
+      'function normPhone(v, cc) {',
+      '  var d = digits(v);',
+      "  if (!d) return '';",
+      "  if (d.indexOf('00') === 0) d = d.slice(2);",
+      "  if (d.charAt(0) === '0') d = cc + d.slice(1);",
+      '  else if (d.length <= 10) d = cc + d;',
+      '  return d;',
+      '}',
+      'function parseDate(v) {',
+      "  var s = String(v == null ? '' : v).trim();",
+      '  var m = s.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/);',
+      '  if (m) return { y: Number(m[1]), mo: Number(m[2]), d: Number(m[3]) };',
+      '  m = s.match(/^(\\d{1,2})[\\/\\-.](\\d{1,2})[\\/\\-.](\\d{2,4})/);',
+      '  if (m) { var y = Number(m[3]); if (y < 100) y += 2000; return { y: y, mo: Number(m[2]), d: Number(m[1]) }; }',
+      '  return null;',
+      '}',
+      'function parseTime(v) {',
+      "  var s = String(v == null ? '' : v).trim();",
+      '  var m = s.match(/^(\\d{1,2}):(\\d{2})/);',
+      '  if (!m) return null;',
+      '  return { h: Number(m[1]), mi: Number(m[2]) };',
+      '}',
+      'var hours = (cfg.remindersHours && cfg.remindersHours.length) ? Number(cfg.remindersHours[0]) : 24;',
+      'var out = [];',
+      'var rows = $input.all().map(function (i) { return i.json || {}; });',
+      'for (var i = 0; i < rows.length; i++) {',
+      '  var r = rows[i];',
+      "  var name = String(r['اسم العميل'] || r['الاسم'] || '').trim();",
+      "  var phone = normPhone(r['الموبايل'], cfg.countryCode);",
+      "  var d = parseDate(r['التاريخ']);",
+      "  var t = parseTime(r['الوقت']);",
+      '  if (!name || !phone || !d || !t) continue;',
+      '  var appt = new Date(d.y, d.mo - 1, d.d, t.h, t.mi, 0);',
+      '  var remindAt = new Date(appt.getTime() - hours * 3600000);',
+      '  if (remindAt.getTime() < Date.now()) continue;',
+      "  var when = String(d.d).padStart(2, '0') + '/' + String(d.mo).padStart(2, '0') + ' ' + String(t.h).padStart(2, '0') + ':' + String(t.mi).padStart(2, '0');",
+      '  out.push({ json: {',
+      '    name: name, phone: phone, when: when,',
+      '    remindAt: remindAt.toISOString(),',
+      "    owner_text: '🔔 ' + cfg.placeName + ' · موعد قرب\\n• ' + name + ' · ' + when + '\\nاتصل بيه يأكد الموعد.',",
+      "    wa_payload: { messaging_product: 'whatsapp', to: phone, type: 'template', template: { name: cfg.waTemplateConfirm, language: { code: cfg.waTemplateLang }, components: [{ type: 'body', parameters: [{ type: 'text', text: name }, { type: 'text', text: when }] }] } }",
+      '  } });',
+      '}',
+      'return out;'
+    ].join('\n');
+
+    var wf = {
+      name: 'متابعة يدوية (إدخال من فورم · من غير شيت)',
+      nodes: [
+        { parameters: { path: 'manual-followup', formTitle: 'إدخال موعد أو متابعة', formDescription: 'املا البيانات، والورك فلو هيبعت التذكير في وقته', formFields: { values: [
+          { fieldLabel: 'اسم العميل', fieldType: 'text', requiredField: true },
+          { fieldLabel: 'الموبايل', fieldType: 'text', requiredField: true },
+          { fieldLabel: 'التاريخ', fieldType: 'text', requiredField: true },
+          { fieldLabel: 'الوقت', fieldType: 'text', requiredField: true },
+          { fieldLabel: 'ملاحظات', fieldType: 'text', requiredField: false }
+        ] }, options: {} }, id: '1', name: '📝 فورم الإدخال اليدوي', type: 'n8n-nodes-base.formTrigger', typeVersion: 2.3, position: [-460, 300] },
+        { parameters: { mode: 'runOnceForAllItems', language: 'javaScript', jsCode: cfgCode }, id: '2', name: '⚙️ عدّلي هنا', type: 'n8n-nodes-base.code', typeVersion: 2, position: [-240, 300] },
+        { parameters: { mode: 'runOnceForAllItems', language: 'javaScript', jsCode: computeCode }, id: '3', name: '🧠 احسب معاد التذكير', type: 'n8n-nodes-base.code', typeVersion: 2, position: [-20, 300] },
+        { parameters: { resume: 'specificTime', dateTime: '={{ $json.remindAt }}', options: {} }, id: '4', name: '⏳ استنى لحد معاد التذكير', type: 'n8n-nodes-base.wait', typeVersion: 1.1, position: [200, 300] },
+        { parameters: { method: 'POST', url: 'https://api.telegram.org/BOT<YOUR_BOT_TOKEN>/sendMessage', sendBody: true, specifyBody: 'keypair', bodyParameters: { parameters: [
+          { name: 'chat_id', value: "={{ $('⚙️ عدّلي هنا').first().json.telegramChatId }}" },
+          { name: 'text', value: '={{ $json.owner_text }}' }
+        ] }, options: {} }, id: '5', name: '🔔 تنبيه المالك', type: 'n8n-nodes-base.httpRequest', typeVersion: 4.3, position: [420, 300], notes: 'تنبيه على تيليجرام: بدّلي <YOUR_BOT_ID>:<YOUR_BOT_TOKEN> بالتوكن وشيلي التعطيل.' },
+        { parameters: { method: 'POST', url: "=https://graph.facebook.com/{{ $('⚙️ عدّلي هنا').first().json.waApiVersion }}/{{ $('⚙️ عدّلي هنا').first().json.whatsappPhoneNumberId }}/messages", authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth', sendBody: true, specifyBody: 'json', jsonBody: '={{ JSON.stringify($json.wa_payload) }}', options: {} }, id: '6', name: '📨 واتساب للعميل', type: 'n8n-nodes-base.httpRequest', typeVersion: 4.3, position: [640, 300] },
+        { parameters: { content: '📝 بياناتك على ورق؟ مفيش مشكلة: الورك فلو ده مش بيقرا شيت. حد بيدخل الموعد في الفورم، والورك فلو بيستنى لحد معاد التذكير، وبعدين بينبّه صاحب المكان على تيليجرام (وبيبعت واتساب للعميل لو مربوط).', height: 240, width: 420, color: 4 }, id: '7', name: '📌 الورك فلو بيعمل إيه', type: 'n8n-nodes-base.stickyNote', typeVersion: 1, position: [-460, -20] }
+      ],
+      connections: {
+        '📝 فورم الإدخال اليدوي': { main: [[{ node: '⚙️ عدّلي هنا', type: 'main', index: 0 }]] },
+        '⚙️ عدّلي هنا': { main: [[{ node: '🧠 احسب معاد التذكير', type: 'main', index: 0 }]] },
+        '🧠 احسب معاد التذكير': { main: [[{ node: '⏳ استنى لحد معاد التذكير', type: 'main', index: 0 }]] },
+        '⏳ استنى لحد معاد التذكير': { main: [[{ node: '🔔 تنبيه المالك', type: 'main', index: 0 }]] },
+        '🔔 تنبيه المالك': { main: [[{ node: '📨 واتساب للعميل', type: 'main', index: 0 }]] }
+      },
+      settings: { executionOrder: 'v1', timezone: 'Africa/Cairo' },
+      pinData: {}, active: false,
+      tags: [{ name: 'manual-intake' }]
+    };
+
+    return {
+      id: 'manual-intake', sector: 'general', sector_ar: 'عام', name: wf.name,
+      problem_ar: 'متابعة من غير شيت (بيانات ورق أو إدخال يدوي)', solution_ar: 'متابعة يدوية من فورم + تنبيه للمالك',
+      tags: ['intake', 'manual', 'reminder'], trigger: 'form', trigger_count: 1,
+      channels: ['whatsapp', 'telegram'],
+      config_keys: ['CFG.placeName', 'CFG.remindersHours', 'CFG.telegramChatId', 'CFG.whatsappPhoneNumberId'],
+      dedupe: false, sends_customer: true, workflow: wf, generic: true, manual: true
+    };
   }
 
   /* ---------- القالب العام الآمن (آخر خط دفاع) ---------- */
@@ -1977,18 +2422,49 @@
       '\n\nالرد: رقم القالب بس.';
   }
 
+  function dryRunCheck(dry) {
+    var status = dry.status === 'fail' ? 'fail' : 'pass';
+    return {
+      id: 'dry_run', name: 'تجربة تشغيل على صفوف وهمية', status: status,
+      skipped: dry.status === 'skipped',
+      detail: (dry.notes || []).join(' · ') || ('طلع ' + dry.produced + ' رسالة من صفوف وهمية')
+    };
+  }
+
   function generate(input) {
     input = input || {};
     var text = input.text || '';
     var facts = extractFacts(text);
     var rank = rankTemplates(facts);
-    var firstTemplate = input.template_id ? (TEMPLATES.filter(function (t) { return t.id === input.template_id; })[0] || rank[0].template) : rank[0].template;
+    var assess = assessRequest(text, facts, rank);
+
+    // مش فاهم الطلب: بنقولها صريحة، ومفيش قالب ومفيش «الفحوص عدّت»
+    if (assess.mode === 'refuse') {
+      return {
+        ok: false, understood: false, refused: true, assess: assess, facts: facts,
+        rank: rank.slice(0, 3).map(function (r) { return { id: r.template.id, score: r.score, why: r.why, name: r.template.name, sector: r.template.sector }; }),
+        checks: [], fixes: [], patches: [], notes: [], warnings: [], attempts: [],
+        refusal: refusalText(assess, facts), summary: null, workflow: null
+      };
+    }
+
+    // بيانات على ورق أو شيت مرفوض: القوالب كلها شيت، فبنروح على المسار اليدوي
+    var paperMode = facts.data_source === 'paper' || (facts.excluded_sources || []).indexOf('google_sheets') !== -1;
+    var genericMode = assess.mode === 'constrained';
+    var firstTemplate = genericMode ? manualIntakeTemplate()
+      : (input.template_id ? (TEMPLATES.filter(function (t) { return t.id === input.template_id; })[0] || rank[0].template) : rank[0].template);
+    if (paperMode && firstTemplate && firstTemplate.workflow && firstTemplate.workflow.nodes.some(function (n) { return n.type === 'n8n-nodes-base.googleSheets'; })) {
+      firstTemplate = manualIntakeTemplate();
+      genericMode = true;
+    }
+
     var questions = buildQuestions(facts, firstTemplate);
     var answers = defaultAnswers(questions);
     Object.keys(input.answers || {}).forEach(function (k) { if (input.answers[k] != null && input.answers[k] !== '') answers[k] = input.answers[k]; });
 
     var spec = buildSpec(facts, answers, firstTemplate);
     spec.confidence = specConfidence(spec, rank, firstTemplate);
+    spec.generic = genericMode;
 
     var chosen = firstTemplate, curSpec = spec;
     var attempts = [], tried = [], result = null, fallbackUsed = false;
@@ -2014,6 +2490,7 @@
         break;
       }
       if (round === 2) break;
+      if (genericMode) break; // في الوضع العام مفيش قالب متخصص تاني نجرّبه
       var next = null;
       try { next = model.fixSpec({ spec: curSpec, failing: failing, template: chosen, rank: rank, tried: tried }); } catch (e) { next = null; }
       if (!next) next = heuristicFix({ spec: curSpec, failing: failing, template: chosen, rank: rank, tried: tried });
@@ -2038,10 +2515,18 @@
 
     fixCodeSyntax(result.workflow);
     var dry = dryRun(result.workflow, result.spec);
-    var summary = buildSummary(result.workflow, result.spec, result.template, result.checks, dry);
+    result.checks.push(dryRunCheck(dry));
+
+    var isGeneric = genericMode || fallbackUsed || !!result.template.generic;
+    if (fallbackUsed) result.warnings.push('القالب المتخصص فشل في الفحوص، فنزلنا على القالب العام الآمن · ده مش قالب مخصوص لمشكلتك.');
+    var summary = buildSummary(result.workflow, result.spec, result.template, result.checks, dry, { generic: isGeneric, weak: !!assess.weak });
 
     return {
       ok: result.checks.every(function (c) { return c.status !== 'fail'; }),
+      understood: true,
+      refused: false,
+      assess: assess,
+      generic: isGeneric,
       facts: facts,
       rank: rank.slice(0, 6).map(function (r) { return { id: r.template.id, score: r.score, why: r.why, name: r.template.name, sector: r.template.sector }; }),
       questions: questions,
@@ -2079,6 +2564,7 @@
 
   function describeNode(n, cfgJson, spec) {
     var t = n.type.split('.').pop();
+    var nmAll = String(n.name || '');
     if (t === 'scheduleTrigger') {
       var it = ((n.parameters.rule || {}).interval || [])[0] || {};
       if (it.field === 'hours') return 'بيشتغل كل ساعة (توقيت القاهرة)';
@@ -2092,6 +2578,9 @@
     if (t === 'code') {
       if (String(n.name).indexOf('عدّلي') !== -1) return 'بيقرا الإعدادات (اسم المكان، الشيت، الأرقام)';
       var nm = displayName(n.name);
+      if (/استثناء الملغي/.test(nmAll)) return 'بيستثني المواعيد الملغية والاعتذارات قبل أي إرسال';
+      if (/تجهيز رسالة التأكيد/.test(nmAll)) return 'بيجهّز رسالة تأكيد للمريض';
+      if (/احسب معاد/.test(nmAll)) return 'بيحسب معاد التذكير من بيانات الإدخال';
       if (/ملخص|تقرير/.test(nm)) return 'بيجهز ملخص للمالك';
       if (/سجل/.test(nm)) return 'بيجهز سطر سجل الإرسال';
       if (/منع التكرار/.test(nm)) return 'بيمنع تكرار نفس الرسالة';
@@ -2104,9 +2593,22 @@
     }
     if (t === 'merge') return 'بيجمع بيانات الشيت مع سجل الرسايل';
     if (t === 'telegram') return 'بيبعت تنبيه على تيليجرام لصاحب المكان';
-    if (t === 'whatsApp' || (t === 'httpRequest')) return 'بيبعت رسالة واتساب للعميل (قالب معتمد)';
-    if (t === 'if') return 'بيفصل الحالات (عاجل / عادي)';
-    if (t === 'wait') return 'بينتظر موافقتك قبل الإرسال';
+    if (t === 'whatsApp') return 'بيبعت رسالة واتساب للعميل (قالب معتمد)';
+    if (t === 'httpRequest') {
+      var url = String((n.parameters && n.parameters.url) || '');
+      if (/تأكيد/.test(nmAll)) return 'بيبعت رسالة تأكيد للمريض على واتساب';
+      if (/api\.telegram\.org/.test(url)) return 'بيبعت تنبيه على تيليجرام لصاحب المكان';
+      if (/graph\.facebook/.test(url)) return 'بيبعت رسالة واتساب للعميل (قالب معتمد)';
+      return 'بينادي رابط خارجي (HTTP)';
+    }
+    if (t === 'if') {
+      if (/تأكيد/.test(nmAll)) return 'بيسأل: المريض محتاج رسالة تأكيد؟';
+      return 'بيفصل الحالات (عاجل / عادي)';
+    }
+    if (t === 'wait') {
+      if (/استنى|لحد/.test(nmAll)) return 'بيستنى لحد معاد التذكير وبيبعت في وقته';
+      return 'بينتظر موافقتك قبل الإرسال';
+    }
     if (t === 'noOp') return 'نقطة تجميع';
     if (t === 'respondToWebhook') return 'بيرد على الفورم بتأكيد';
     if (t === 'set') return 'بيجهز الحقول';
@@ -2114,7 +2616,8 @@
     return null;
   }
 
-  function buildSummary(wf, spec, template, checks, dry) {
+  function buildSummary(wf, spec, template, checks, dry, opts) {
+    opts = opts || {};
     var cfgNode = findConfigNode(wf);
     var cfgJson = null;
     try { if (cfgNode) cfgJson = evalConfig(cfgNode.parameters.jsCode); } catch (e) { cfgJson = null; }
@@ -2143,12 +2646,27 @@
 
     var failing = checks.filter(function (c) { return c.status === 'fail'; }).length;
     var passed = checks.filter(function (c) { return c.status === 'pass' || c.status === 'fixed'; }).length;
+    var skipped = checks.filter(function (c) { return !!c.skipped; }).length;
 
-    var lines = [
-      'المشكلة: ' + (template.problem_ar || '') + ' · ' + (spec.channel === 'owner_only' ? 'محتاجة متابعة يومية توصل لصاحب المكان.' : 'محتاجة متابعة تلقائية من غير ما حد يفتكر كل يوم.'),
-      'العلاج: ورك فلو «' + (wf.name || '') + '» مبني على قالب مجرّب (' + template.id + ') · ' + (spec.trigger.type === 'event' ? 'بيشتغل لما يحصل حدث' : 'بيشتغل ' + (spec.trigger.every === 'hour' ? 'كل ساعة' : spec.trigger.every === 'week' ? 'كل أسبوع' : 'كل يوم الساعة ' + spec.trigger.at)) + '، وقبل المعاد بـ ' + spec.timing.hours_before + ' ساعة.',
-      'النتيجة: ' + (spec.channel === 'owner_only' ? 'تنبيه واحد لصاحب المكان' : 'رسالة للعميل على واتساب + ملخص للمالك') + '، وكل إرسال متسجل عشان ما يتكررش، و' + (failing ? failing + ' فحص محتاج مراجعة' : 'كل الفحوص عدّت') + '.'
-    ];
+    var verdict = {
+      generic: !!opts.generic,
+      weak: !!opts.weak,
+      label: opts.generic ? 'ورك فلو عام مبني على شروطك · مفيش قالب متخصص مطابق'
+        : (opts.weak ? 'الطلب اتفهم بشكل جزئي · راجعي القالب' : 'قالب متخصص مطابق للطلب'),
+      checks_total: checks.length,
+      checks_passed: passed,
+      checks_failed: failing,
+      checks_skipped: skipped
+    };
+
+    var lines = [];
+    if (opts.generic) {
+      lines.push('الطلب: ' + (template.problem_ar || '') + ' · مفيش قالب متخصص بيطابق اللي اتكتب، فبنيته من شروطك (' + (spec.data_source === 'paper' ? 'من غير شيت' : 'مصدر بيانات: ' + spec.data_source) + (spec.channel === 'owner_only' ? ' · من غير واتساب للعميل' : '') + ').');
+    } else {
+      lines.push('المشكلة: ' + (template.problem_ar || '') + ' · ' + (spec.channel === 'owner_only' ? 'محتاجة متابعة يومية توصل لصاحب المكان.' : 'محتاجة متابعة تلقائية من غير ما حد يفتكر كل يوم.'));
+    }
+    lines.push('العلاج: ورك فلو «' + (wf.name || '') + '» مبني على قالب (' + template.id + ') · ' + (spec.trigger.type === 'event' ? 'بيشتغل لما يحصل حدث' : 'بيشتغل ' + (spec.trigger.every === 'hour' ? 'كل ساعة' : spec.trigger.every === 'week' ? 'كل أسبوع' : 'كل يوم الساعة ' + spec.trigger.at)) + '، وقبل المعاد بـ ' + hoursLabel(spec.timing.hours_before) + (spec.timing.second_hours > 0 ? ' + تذكير تاني قبل ' + hoursLabel(spec.timing.second_hours) : ' (مفيش تذكير تاني)') + '.');
+    lines.push('النتيجة: ' + (spec.channel === 'owner_only' ? 'تنبيه لصاحب المكان' : 'رسالة للعميل على واتساب + ملخص للمالك') + '، وكل إرسال متسجل عشان ما يتكررش، و' + (failing ? failing + ' فحص محتاج مراجعة من ' + checks.length : 'الـ' + checks.length + ' فحص كلهم عدّوا') + '.');
 
     var setup = setupSteps(wf);
     return {
@@ -2156,8 +2674,10 @@
       lines: lines,
       steps: steps,
       setup: setup,
+      verdict: verdict,
       checks_passed: passed,
       checks_failed: failing,
+      checks_skipped: skipped,
       checks_total: checks.length,
       dry_run: dry,
       download_name: (template.id + '-' + (wf.name || '').replace(/[^\u0600-\u06FFA-Za-z0-9]+/g, '-').slice(0, 40) + '.json')
@@ -2166,6 +2686,13 @@
 
   return {
     TEMPLATES: TEMPLATES,
+    CHECK_COUNT: CHECK_COUNT,
+    CHECKS_ON_FILE: CHECKS_ON_FILE,
+    assessRequest: assessRequest,
+    refusalText: refusalText,
+    manualIntakeTemplate: manualIntakeTemplate,
+    hoursFromText: hoursFromText,
+    hoursLabel: hoursLabel,
     AI_CONFIG: AI_CONFIG,
     aiCall: aiCall,
     aiPrompt: aiPrompt,
