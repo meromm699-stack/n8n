@@ -106,7 +106,9 @@
   function knownChips() {
     var f = state.facts, chips = [];
     f.sectors.forEach(function (s) { chips.push('<span class="chip">نوع الشغل: ' + esc(WF.SECTOR_LABEL[s]) + '</span>'); });
-    f.intents.slice(0, 5).forEach(function (i) { chips.push('<span class="chip">محتاجة: ' + esc(INTENT_LABEL[i] || i) + '</span>'); });
+    f.intents.slice(0, 5).forEach(function (i) {
+      chips.push('<span class="chip">' + esc(INTENT_LABEL[i] || i) + '</span>');
+    });
     if (f.hours_before != null) chips.push('<span class="chip">قبل المعاد بـ ' + ar(f.hours_before) + ' ساعة</span>');
     if (f.channel) chips.push('<span class="chip">الرسايل تروح في: ' + esc(CHANNEL_LABEL[f.channel] || f.channel) + '</span>');
     if (f.data_source) chips.push('<span class="chip">البيانات في: ' + esc(SOURCE_LABEL[f.data_source] || f.data_source) + '</span>');
