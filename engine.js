@@ -2379,6 +2379,10 @@
       json = json.split('<YOUR_CHAT_ID>').join('PUT_TELEGRAM_CHAT_ID_HERE')
                  .split('<YOUR_BOT_TOKEN>').join('PUT_TELEGRAM_BOT_TOKEN_HERE');
       result.workflow = JSON.parse(json);
+      // اسم واضح للحرّاس: الشرط بيبقى صح لما الحاجة لسه محتاجة ربط
+      (result.workflow.nodes || []).forEach(function (nd) {
+        if (nd && nd.name && nd.name.indexOf('متوصل؟') >= 0) nd.name = nd.name.replace('متوصل؟', 'محتاج ربط؟');
+      });
     })();
     fixCodeSyntax(result.workflow);
     var __mr = rank.filter(function (r) { return r.template.id === result.template.id; })[0];
