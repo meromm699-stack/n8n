@@ -92,7 +92,7 @@
     }).join('');
     var card = el(
       '<section class="card" id="nomatch">' +
-        '<div class="step-head"><span class="step-num">!</span><h2>مفيش قالب مناسب لطلبك</h2></div>' +
+        '<div class="step-head"><span class="step-num">!</span><h2>مفيش قالب مناسب للطلب ده</h2></div>' +
         '<p style="margin:0 0 10px">الطلب اللي كتبتيه مش قريب من أي قالب من القوالب المجرّبة، ومش هخمّن وأركّب لك حاجة مشابهة.</p>' +
         '<p class="muted" style="margin:0 0 6px">أقرب اقتراحات (للمراجعة بس — من غير تركيب ومن غير ملف تحميل):</p>' +
         (sug ? '<ul class="lines">' + sug + '</ul>' : '<p class="muted">مفيش اقتراح قريب حتى.</p>') +

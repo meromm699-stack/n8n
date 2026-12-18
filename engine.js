@@ -1265,7 +1265,7 @@
     if (sticky) {
       // نصوص القالب بتقول «كل ساعة» افتراضيًا — بنصلّحها عشان تطابق التشغيل الحقيقي
       var cadence = spec.trigger.type === 'event' ? 'مع كل حدث جديد'
-        : (spec.trigger.every === 'hour' ? 'كل ساعة' : (spec.trigger.every === 'week' ? 'كل أسبوع' : 'كل يوم الساعة ' + spec.trigger.at));
+        : (spec.trigger.every === 'hour' ? 'كل ساعة' : (spec.trigger.every === 'week' ? 'كل أسبوع الساعة ' + timeLabel(spec) : 'كل يوم الساعة ' + timeLabel(spec)));
       wf.nodes.forEach(function (n) {
         if (n.type !== 'n8n-nodes-base.stickyNote') return;
         n.parameters.content = String(n.parameters.content || '').replace(/كل ساعة/g, cadence);
@@ -1273,7 +1273,7 @@
       sticky.parameters.content = String(sticky.parameters.content || '') +
         '\n\n🛠️ اتبنى بالمواصفات دي:\n' +
         '• القالب: ' + template.id + '\n' +
-        '• التشغيل: ' + (spec.trigger.type === 'event' ? 'عند حدث' : (spec.trigger.every === 'hour' ? 'كل ساعة' : spec.trigger.every === 'week' ? 'أسبوعي' : 'يومي ' + spec.trigger.at)) + '\n' +
+        '• التشغيل: ' + (spec.trigger.type === 'event' ? 'عند حدث' : (spec.trigger.every === 'hour' ? 'كل ساعة' : spec.trigger.every === 'week' ? 'أسبوعي' : 'يومي ' + timeLabel(spec))) + '\n' +
         '• قبل المعاد بـ: ' + spec.timing.hours_before + ' ساعة\n' +
         '• القناة: ' + (spec.channel === 'owner_only' ? 'المالك بس (تيليجرام)' : 'واتساب للعميل + ملخص للمالك') + '\n' +
         '• بيوقف عند: ' + spec.stop_conditions.join('، ') + '\n' +
@@ -2254,6 +2254,20 @@
     return { ok: false, error: lastErr || 'فشل النداء' };
   }
 
+  // ساعة واحدة بنفس الشكل في الملخص وفي سطور الفحص
+  function triggerHour(spec) {
+    var raw = spec && spec.trigger ? String(spec.trigger.at == null ? '' : spec.trigger.at) : '';
+    var m = raw.match(/(\d{1,2})/);
+    return m ? parseInt(m[1], 10) : 9;
+  }
+  function hourLabel(h) {
+    h = parseInt(h, 10); if (isNaN(h)) h = 9;
+    var ampm = h < 12 ? 'الصبح' : h < 17 ? 'بعد الضهر' : 'بالليل';
+    var h12 = h % 12; if (h12 === 0) h12 = 12;
+    return ar(h12) + ':٠٠ ' + ampm + ' (توقيت القاهرة)';
+  }
+  function timeLabel(spec) { return hourLabel(triggerHour(spec)); }
+
   function aiPrompt(text, candidates) {
     return 'اختار أنسب قالب لوصف المشكلة ده، وارجع رقم واحد بس من القايمة.\n\nالمشكلة: ' + text +
       '\n\nالقوالب:\n' + candidates.map(function (c, i) { return (i + 1) + ') ' + c.name + ' — ' + (c.problem_ar || ''); }).join('\n') +
@@ -2339,6 +2353,26 @@
       attempts.push({ round: attempts.length + 1, template_id: gt.id, ok: gchecks.every(function (c) { return c.status !== 'fail'; }), failing: gchecks.filter(function (c) { return c.status === 'fail'; }).map(function (c) { return c.id; }), fallback: true });
     }
 
+    // مفيش اختراع ثقة: لو الحل اتبني على قالب عام أو الثقة ضعيفة، مفيش ملف خالص
+    if (fallbackUsed || (result.spec && result.spec.confidence || 0) < 0.6) {
+      return {
+        ok: false, noMatch: true, weakMatch: true, facts: facts,
+        rank: rank.slice(0, 3).map(function (r) { return { id: r.template.id, name: r.template.name, score: r.score, why: r.why }; }),
+        suggestions: (function () {
+          var seen = {}, out = [];
+          rank.forEach(function (r) {
+            if (r.score <= 0 || seen[r.template.name]) return;
+            seen[r.template.name] = 1;
+            out.push({ id: r.template.id, name: r.template.name, problem_ar: r.template.problem_ar, solution_ar: r.template.solution_ar, sector_ar: r.template.sector_ar, score: r.score, why: r.why });
+          });
+          return out.slice(0, 3);
+        })(),
+        questions: [], answers: {}, spec: null, template: null, workflow: null,
+        checks: [], fixes: [], patches: [], notes: [], warnings: [], attempts: attempts,
+        fallbackUsed: false, dryRun: null, summary: null, modelName: 'محرّك القواعد'
+      };
+    }
+
     fixCodeSyntax(result.workflow);
     var __mr = rank.filter(function (r) { return r.template.id === result.template.id; })[0];
     result.spec.match_why = (__mr && __mr.why) ? __mr.why.slice(0, 3) : [];
@@ -2387,9 +2421,9 @@
     if (t === 'scheduleTrigger') {
       var it = ((n.parameters.rule || {}).interval || [])[0] || {};
       if (it.field === 'hours') return 'بيشتغل كل ساعة (توقيت القاهرة)';
-      if (it.field === 'weeks') return 'بيشتغل مرة في الأسبوع الساعة ' + ar(it.triggerAtHour != null ? it.triggerAtHour : 9) + ':٠٠ (توقيت القاهرة)';
+      if (it.field === 'weeks') return 'بيشتغل مرة في الأسبوع الساعة ' + hourLabel(it.triggerAtHour != null ? it.triggerAtHour : 9);
       if (it.field === 'cronExpression') return 'بيشتغل حسب الجدول اللي في الإعدادات (توقيت القاهرة)';
-      return 'بيشتغل كل يوم الساعة ' + ar(it.triggerAtHour != null ? it.triggerAtHour : 9) + ':٠٠ (توقيت القاهرة)';
+      return 'بيشتغل كل يوم الساعة ' + hourLabel(it.triggerAtHour != null ? it.triggerAtHour : 9);
     }
     if (t === 'formTrigger') return 'بيستقبل طلب جديد من فورم «' + ((n.parameters.formTitle) || '') + '»';
     if (t === 'webhook') return 'بيستقبل طلب جديد على الويب هوك ' + (n.parameters.path || '');
@@ -2520,7 +2554,7 @@
 
     var lines = [
       'المشكلة: ' + (template.problem_ar || '') + ' · ' + (spec.channel === 'owner_only' ? 'محتاجة متابعة يومية توصل لصاحب المكان.' : 'محتاجة متابعة تلقائية من غير ما حد يفتكر كل يوم.'),
-      'العلاج: ورك فلو «' + (wf.name || '') + '» مبني على قالب مجرّب · ' + (spec.trigger.type === 'event' ? 'بيشتغل لما يحصل حدث' : 'بيشتغل ' + (spec.trigger.every === 'hour' ? 'كل ساعة' : spec.trigger.every === 'week' ? 'كل أسبوع' : 'كل يوم الساعة ' + ar(spec.trigger.at))) + '، وقبل المعاد بـ ' + ar(spec.timing.hours_before) + ' ساعة.',
+      'العلاج: ورك فلو «' + (wf.name || '') + '» مبني على قالب مجرّب · ' + (spec.trigger.type === 'event' ? 'بيشتغل لما يحصل حدث' : 'بيشتغل ' + (spec.trigger.every === 'hour' ? 'كل ساعة' : spec.trigger.every === 'week' ? 'كل أسبوع' : 'كل يوم الساعة ' + timeLabel(spec))) + '، وقبل المعاد بـ ' + ar(spec.timing.hours_before) + ' ساعة.',
       'النتيجة: ' + (spec.channel === 'owner_only' ? 'تنبيه واحد لصاحب المكان' : 'رسالة للعميل على واتساب + ملخص للمالك') + '، وكل إرسال متسجل عشان ما يتكررش.',
       'فحوص الملف: ' + (failing ? ar(failing) + ' فحص محتاج مراجعة' : 'الفحوص الفنية (' + ar(checks.length) + ') عدّت كلها') + ' — والفحوص دي بتتأكد إن ملف n8n سليم ومترابط، مش إن القالب مناسب لطلبك. المطابقة اتبنت على: ' + ((function () {
         var why = (spec.match_why && spec.match_why.length) ? spec.match_why : [];
