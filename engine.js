@@ -21,7 +21,8 @@
     salon: 'صالونات وكوافير', retail: 'متاجر ومحلات', office: 'مكاتب وخدمات',
     education: 'مراكز تعليمية', realestate: 'تسويق عقاري', shipping: 'شحن وتوصيل',
     garage: 'ورش صيانة سيارات', travel: 'سياحة وسفر',
-    maintenance: 'صيانة أجهزة وخدمات فنية'
+    maintenance: 'صيانة أجهزة وخدمات فنية',
+    general: 'عام'
   };
 
   /* نسخ النودز على سيرفر مروة — defaultVersion من /types/nodes.json.
@@ -2200,7 +2201,23 @@
       '  if (!m) return null;',
       '  return { h: Number(m[1]), mi: Number(m[2]) };',
       '}',
-      'var hours = (cfg.remindersHours && cfg.remindersHours.length) ? Number(cfg.remindersHours[0]) : 24;',
+      '// وقت الموعد بالتوقيت المحلي للمكان (مهما كان توقيت السيرفر)',
+      'function zonedMillis(y, mo, d, h, mi, tz) {',
+      '  var target = Date.UTC(y, mo - 1, d, h, mi);',
+      '  var guess = target;',
+      '  for (var k = 0; k < 2; k++) {',
+      '    try {',
+      "      var parts = new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date(guess));",
+      '      var g = {};',
+      '      parts.forEach(function (p) { g[p.type] = p.value; });',
+      '      var asUTC = Date.UTC(Number(g.year), Number(g.month) - 1, Number(g.day), Number(g.hour) % 24, Number(g.minute));',
+      '      guess += (target - asUTC);',
+      '    } catch (e) { break; }',
+      '  }',
+      '  return guess;',
+      '}',
+      'var hours = (cfg.remindersHours || []).map(Number).filter(function (h) { return h > 0; });',
+      'if (!hours.length) hours = [24];',
       'var out = [];',
       'var rows = $input.all().map(function (i) { return i.json || {}; });',
       'for (var i = 0; i < rows.length; i++) {',
@@ -2210,16 +2227,19 @@
       "  var d = parseDate(r['التاريخ']);",
       "  var t = parseTime(r['الوقت']);",
       '  if (!name || !phone || !d || !t) continue;',
-      '  var appt = new Date(d.y, d.mo - 1, d.d, t.h, t.mi, 0);',
-      '  var remindAt = new Date(appt.getTime() - hours * 3600000);',
-      '  if (remindAt.getTime() < Date.now()) continue;',
+      "  var apptMs = zonedMillis(d.y, d.mo, d.d, t.h, t.mi, cfg.timezone || 'Africa/Cairo');",
       "  var when = String(d.d).padStart(2, '0') + '/' + String(d.mo).padStart(2, '0') + ' ' + String(t.h).padStart(2, '0') + ':' + String(t.mi).padStart(2, '0');",
-      '  out.push({ json: {',
-      '    name: name, phone: phone, when: when,',
-      '    remindAt: remindAt.toISOString(),',
-      "    owner_text: '🔔 ' + cfg.placeName + ' · موعد قرب\\n• ' + name + ' · ' + when + '\\nاتصل بيه يأكد الموعد.',",
-      "    wa_payload: { messaging_product: 'whatsapp', to: phone, type: 'template', template: { name: cfg.waTemplateConfirm, language: { code: cfg.waTemplateLang }, components: [{ type: 'body', parameters: [{ type: 'text', text: name }, { type: 'text', text: when }] }] } }",
-      '  } });',
+      '  for (var h = 0; h < hours.length; h++) {',
+      '    var remindMs = apptMs - hours[h] * 3600000;',
+      '    if (remindMs < Date.now()) continue;',
+      '    var remindAt = new Date(remindMs);',
+      '    out.push({ json: {',
+      '      name: name, phone: phone, when: when, hours: hours[h],',
+      '      remindAt: remindAt.toISOString(),',
+      "      owner_text: '🔔 ' + cfg.placeName + ' · فاضل ' + hours[h] + ' ساعة على الموعد\\n• ' + name + ' · ' + when + '\\nاتصل بيه يأكد الموعد.',",
+      "      wa_payload: { messaging_product: 'whatsapp', to: phone, type: 'template', template: { name: cfg.waTemplateConfirm, language: { code: cfg.waTemplateLang }, components: [{ type: 'body', parameters: [{ type: 'text', text: name }, { type: 'text', text: when }] }] } }",
+      '    } });',
+      '  }',
       '}',
       'return out;'
     ].join('\n');
@@ -2666,7 +2686,8 @@
       lines.push('المشكلة: ' + (template.problem_ar || '') + ' · ' + (spec.channel === 'owner_only' ? 'محتاجة متابعة يومية توصل لصاحب المكان.' : 'محتاجة متابعة تلقائية من غير ما حد يفتكر كل يوم.'));
     }
     lines.push('العلاج: ورك فلو «' + (wf.name || '') + '» مبني على قالب (' + template.id + ') · ' + (spec.trigger.type === 'event' ? 'بيشتغل لما يحصل حدث' : 'بيشتغل ' + (spec.trigger.every === 'hour' ? 'كل ساعة' : spec.trigger.every === 'week' ? 'كل أسبوع' : 'كل يوم الساعة ' + spec.trigger.at)) + '، وقبل المعاد بـ ' + hoursLabel(spec.timing.hours_before) + (spec.timing.second_hours > 0 ? ' + تذكير تاني قبل ' + hoursLabel(spec.timing.second_hours) : ' (مفيش تذكير تاني)') + '.');
-    lines.push('النتيجة: ' + (spec.channel === 'owner_only' ? 'تنبيه لصاحب المكان' : 'رسالة للعميل على واتساب + ملخص للمالك') + '، وكل إرسال متسجل عشان ما يتكررش، و' + (failing ? failing + ' فحص محتاج مراجعة من ' + checks.length : 'الـ' + checks.length + ' فحص كلهم عدّوا') + '.');
+    var dedupeBit = spec.trigger.type === 'event' ? 'وكل إدخال بيتمسك مرة واحدة' : 'وكل إرسال متسجل عشان ما يتكررش';
+    lines.push('النتيجة: ' + (spec.channel === 'owner_only' ? 'تنبيه لصاحب المكان' : 'رسالة للعميل على واتساب + ملخص للمالك') + '، ' + dedupeBit + '، و' + (failing ? failing + ' فحص محتاج مراجعة من ' + checks.length : 'الـ' + checks.length + ' فحص كلهم عدّوا') + '.');
 
     var setup = setupSteps(wf);
     return {
