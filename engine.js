@@ -2380,9 +2380,26 @@
                  .split('<YOUR_BOT_TOKEN>').join('PUT_TELEGRAM_BOT_TOKEN_HERE');
       result.workflow = JSON.parse(json);
       // اسم واضح للحرّاس: الشرط بيبقى صح لما الحاجة لسه محتاجة ربط
-      (result.workflow.nodes || []).forEach(function (nd) {
-        if (nd && nd.name && nd.name.indexOf('متوصل؟') >= 0) nd.name = nd.name.replace('متوصل؟', 'محتاج ربط؟');
-      });
+      (function () {
+        var wf = result.workflow, map = {};
+        (wf.nodes || []).forEach(function (nd) {
+          if (nd && nd.name && nd.name.indexOf('متوصل؟') >= 0) {
+            var nn = nd.name.replace('متوصل؟', 'محتاج ربط؟');
+            map[nd.name] = nn; nd.name = nn;
+          }
+        });
+        if (Object.keys(map).length && wf.connections) {
+          var nc = {};
+          Object.keys(wf.connections).forEach(function (k) {
+            var body = wf.connections[k];
+            (body.main || []).forEach(function (outs) {
+              (outs || []).forEach(function (o) { if (o && map[o.node]) o.node = map[o.node]; });
+            });
+            nc[map[k] || k] = body;
+          });
+          wf.connections = nc;
+        }
+      })();
     })();
     fixCodeSyntax(result.workflow);
     var __mr = rank.filter(function (r) { return r.template.id === result.template.id; })[0];
