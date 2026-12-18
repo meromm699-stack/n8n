@@ -233,6 +233,21 @@
       app.appendChild(setupCard);
     }
 
+    var usage = s.usage || [];
+    if (usage.length) {
+      var usageCard = el(
+        '<section class="card" id="usage"><h2>طريقة التركيب والاستخدام</h2>' +
+          '<p class="muted">أربع حاجات بس: تحطي الملف في n8n، تجربيها برقمك، تفعّليها، وبعدها تعرفي تراقبيها.</p>' +
+          usage.map(function (b) {
+            return '<div class="usage-block"><h3>' + esc(b.title) + '</h3><ol class="steps-list">' +
+              b.lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') +
+              '</ol></div>';
+          }).join('') +
+        '</section>'
+      );
+      app.appendChild(usageCard);
+    }
+
     var moneyCard = el(
       '<section class="card" id="money"><h2>تقدير التوفير الشهري</h2>' +
         '<p class="muted">حساب تقديري بس — بيتغير على حسب شغلك.</p>' +

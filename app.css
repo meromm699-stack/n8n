@@ -115,3 +115,7 @@ summary{cursor:pointer;color:var(--brand);font-size:14px}
 .progress div{flex:1;text-align:center;font-size:13px;padding:8px 6px;border-radius:10px;background:#EFF4F6;color:#5b7482;border:1px solid #DDE7EB}
 .progress div b{display:inline-block;margin-inline-end:6px}
 .progress div.on{background:#204557;color:#fff;border-color:#204557;font-weight:700}
+.usage-block{margin:14px 0 4px;padding:12px 14px;background:#F7FAF8;border:1px solid #DCE8E2;border-radius:12px}
+.usage-block h3{margin:0 0 8px;font-size:16px;color:#204557}
+.usage-block ol{margin:0;padding-inline-start:20px}
+.usage-block li{margin:6px 0;line-height:1.7}
