@@ -867,6 +867,29 @@
     return wf.nodes.filter(function (n) { return /Trigger$/.test(n.type) || n.type === 'n8n-nodes-base.webhook'; });
   }
 
+  // إعادة تسمية نود مع تحديث الوصلات وكل الإشارات لاسمه في التعبيرات
+  function renameNode(wf, from, to) {
+    if (!from || !to || from === to) return;
+    wf.nodes.forEach(function (n) { if (n.name === from) n.name = to; });
+    var conns = {};
+    Object.keys(wf.connections || {}).forEach(function (k) {
+      var v = wf.connections[k];
+      (v.main || []).forEach(function (arr) { (arr || []).forEach(function (o) { if (o.node === from) o.node = to; }); });
+      conns[k === from ? to : k] = v;
+    });
+    wf.connections = conns;
+    // أي إشارة جوه التعبيرات زي $('اسم النود')
+    try {
+      var raw = JSON.stringify(wf);
+      var needle = JSON.stringify(from).slice(1, -1);
+      if (raw.indexOf(needle) !== -1) {
+        raw = raw.split(needle).join(JSON.stringify(to).slice(1, -1));
+        var parsed = JSON.parse(raw);
+        Object.keys(parsed).forEach(function (k) { wf[k] = parsed[k]; });
+      }
+    } catch (e) {}
+  }
+
   function cleanupDangling(wf) {
     var names = {};
     wf.nodes.forEach(function (n) { names[n.name] = 1; });
@@ -1257,6 +1280,13 @@
         '• موافقة بشرية: ' + (spec.needs_human_approval ? 'آه' : 'لأ');
     }
 
+    // لو المسار مش واتساب: أي بوابة باسم «واتساب» تتسمى باسم محايد عشان ما تضلّلش
+    if (spec.channel === 'owner_only' || spec.channel === 'telegram') {
+      var waNames = wf.nodes.filter(function (n) {
+        return n.type === 'n8n-nodes-base.if' && /واتساب|whatsapp/i.test(n.name || '');
+      }).map(function (n) { return n.name; });
+      waNames.forEach(function (nm) { renameNode(wf, nm, '🔌 رقم الإرسال متظبط؟'); });
+    }
     cleanupDangling(wf);
     wf.pinData = {};
     wf.active = false;
