@@ -1330,8 +1330,9 @@
       out.push(step);
     }
     if (spec && spec.template_name) {
+      var tplName = String(spec.template_name).replace(/^\s*\d+\s*\)\s*/, '');
       push({
-        title: 'القالب: ' + spec.template_name, where: 'الورك فلو كله',
+        title: 'القالب: ' + tplName, where: 'الورك فلو كله',
         what: 'ده أقرب قالب مجرّب لطلبك. راجعي أسماء التابات والأعمدة والقيم في «⚙️ عدّلي هنا» قبل أول تشغيل، وعدّلي اللي مختلف عندك.'
       });
     }
@@ -1366,6 +1367,7 @@
         // لو القيمة دي بلايسهولدر ليه خطوة مخصصة فوق، مانكررهاش
         if (TOKEN_STEPS.some(function (t) { return v.indexOf(t.token) !== -1; })) return;
         var short = key.split('.').pop();
+        if (TOKEN_STEPS.some(function (t) { return t.token === key || t.token === short; })) return;
         out.push({
           title: 'قيمة مطلوبة: ' + short,
           where: 'نود «' + displayName(cfgNode.name) + '» ← ' + key,
