@@ -2,7 +2,11 @@
 (function () {
   'use strict';
   var app = document.getElementById('app');
-  var state = { text: '', facts: null, rank: [], questions: [], answers: {}, result: null, step: 1 };
+  var state = { text: '', facts: null, rank: [], questions: [], answers: {}, result: null, step: 1, selectedTemplateId: null };
+  var DRAFT_KEY = 'wfgen_draft_v2';
+  function saveDraft() { try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ text: state.text, answers: state.answers, selectedTemplateId: state.selectedTemplateId, step: state.step })); } catch (e) {} }
+  function loadDraft() { try { var d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); if (d && d.text) { state.text = d.text; state.answers = d.answers || {}; state.selectedTemplateId = d.selectedTemplateId || null; return true; } } catch (e) {} return false; }
+  function clearDraft() { try { localStorage.removeItem(DRAFT_KEY); } catch (e) {} }
 
   var INTENT_LABEL = {
     reminder: 'تذكير', appointments: 'مواعيد', no_show: 'منع الغياب', collection: 'تحصيل',
@@ -21,7 +25,7 @@
     attendance_tracking: 'حضور', leads_followup: 'متابعة عملاء', 'data': 'بيانات'
   };
   var CHANNEL_LABEL = { whatsapp: 'واتساب', telegram: 'تيليجرام', email: 'إيميل', form: 'فورم' };
-  var SOURCE_LABEL = { google_sheets: 'شيت جوجل', system: 'نظام', paper: 'ورق', whatsapp_only: 'واتساب بس' };
+  var SOURCE_LABEL = { google_sheets: 'شيت جوجل', system: 'نظام (هيتصدّر لشيت)', paper: 'ورق (هيتنقل لشيت)', whatsapp_only: 'واتساب بس (هنعمل شيت)' };
   var STOP_LABEL = { paid: 'لما يدفع', confirmed: 'لما يأكد', cancelled: 'لما يلغي', already: 'اتبعتله قبل كده', attended: 'لما يحضر' };
 
   var EXAMPLES = [
@@ -30,83 +34,73 @@
     { label: 'متجر: طلبات مش مدفوعة', text: 'محل ملابس، في طلبات كتير مش مدفوعة وعايزة أتابع الدفع على مراحل، وأوافق على الرسالة قبل ما تتبعت' }
   ];
 
-  function ar(x) { return String(x == null ? '' : x).replace(/[0-9]/g, function (c) { return '٠١٢٣٤٥٦٧٨٩'[+c]; }); }
-
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
   function el(html) { var d = document.createElement('div'); d.innerHTML = html; return d; }
 
+  function setStep(n){state.step=n;document.body.dataset.step=String(n);window.scrollTo({top:0,behavior:'smooth'});}
+  function resetAll(){state.text='';state.facts=null;state.rank=[];state.questions=[];state.answers={};state.result=null;state.selectedTemplateId=null;clearDraft();setStep(1);renderStep1();}
   function renderStep1() {
+    document.body.dataset.step='1';
     app.innerHTML = '';
     var card = el(
       '<section class="card">' +
         '<div class="step-head"><span class="step-num">١</span><h2>احكي المشكلة بكلامك</h2></div>' +
         '<p class="muted" style="margin:0 0 12px">مش لازم تفاصيل تقنية. اكتب اللي بيحصل فعلًا، والأداة هتستخرج اللي معروف وتسألك بس عن الناقص.</p>' +
-        '<textarea id="problem" placeholder="مثال: عندي صيدلية، المرضى بيفضلوا ينسوا ميعاد الدوا، وبنسى أتابعهم...">' + esc(state.text) + '</textarea>' +
+        '<label for="problem"><b>المشكلة</b></label><textarea id="problem" aria-describedby="problem-help problem-error" placeholder="مثال: عندي صيدلية، المرضى بيفضلوا ينسوا ميعاد الدوا، وبنسى أتابعهم...">' + esc(state.text) + '</textarea>' +
         '<div class="examples">' + EXAMPLES.map(function (e, i) { return '<button class="ex" data-ex="' + i + '">' + esc(e.label) + '</button>'; }).join('') + '</div>' +
-        '<div class="row" style="margin-top:16px"><button class="btn" id="go">افهم المشكلة</button>' +
-        '<button class="btn ghost small" id="try">جرّب من غير أي حساب</button>' +
-        '<span class="muted" style="font-size:13px">وضع التجربة بيستخدم بيانات وهمية جوه المتصفح</span></div>' +
+        '<p id="problem-help" class="muted">اكتب نوع المكان والمشكلة ومين هيستلم الرسالة. التشغيل محتاج شيت جوجل.</p><p id="problem-error" class="error" role="alert" aria-live="polite"></p>' +
+        '<div class="row" style="margin-top:16px"><button type="button" class="btn" id="go">افهم المشكلة</button>' +
+        '<button type="button" class="btn ghost small" id="reset">ابدأ من جديد</button>' +
+        '<span class="muted" style="font-size:13px">المسودة بتتحفظ على الجهاز ده بس</span></div>' +
       '</section>'
     );
     app.appendChild(card);
     var ta = card.querySelector('#problem');
-    ta.addEventListener('input', function () { state.text = ta.value; });
+    ta.addEventListener('input', function () { state.text = ta.value; saveDraft(); });
     card.querySelectorAll('[data-ex]').forEach(function (b) {
-      b.addEventListener('click', function () { state.text = EXAMPLES[+b.dataset.ex].text; ta.value = state.text; });
+      b.addEventListener('click', function () { state.text = EXAMPLES[+b.dataset.ex].text; ta.value = state.text; saveDraft(); ta.focus(); });
+    });
+    card.querySelector('#reset').addEventListener('click', function () {
+      resetAll();
     });
     card.querySelector('#go').addEventListener('click', function () {
-      if (!state.text.trim()) { ta.focus(); return; }
-      state.demo = false;
-      analyze();
-    });
-    card.querySelector('#try').addEventListener('click', function () {
-      state.demo = true;
-      state.text = EXAMPLES[0].text;
-      analyze();
-      build();
+      var err = card.querySelector('#problem-error');
+      if (state.text.trim().length < 18) { err.textContent = 'اكتب جملة أوضح: نوع المكان + المشكلة + عايز إيه يحصل.'; ta.focus(); return; }
+      var facts = WF.extractFacts(state.text);
+      if (facts.quality && facts.quality.level === 'unclear') { err.textContent = 'الكلام مش واضح كفاية. ' + facts.quality.issues.join('، ') + '. جرّب مثال جاهز أو اكتب المشكلة بكلام بسيط.'; ta.focus(); return; }
+      err.textContent = ''; analyze();
     });
   }
 
+  function selectedTemplate() {
+    var found = state.rank.filter(function (r) { return r.template.id === state.selectedTemplateId; })[0];
+    return found ? found.template : (state.rank[0] && state.rank[0].template);
+  }
+  function refreshQuestions(keepAnswers) {
+    var old = keepAnswers ? state.answers : {};
+    state.questions = WF.buildQuestions(state.facts, selectedTemplate());
+    state.answers = WF.defaultAnswers(state.questions);
+    if (state.questions.known) Object.keys(state.questions.known).forEach(function (k) { state.answers[k] = state.questions.known[k]; });
+    Object.keys(old).forEach(function (k) { if (old[k]) state.answers[k] = old[k]; });
+  }
   function analyze() {
     state.facts = WF.extractFacts(state.text);
     state.rank = WF.rankTemplates(state.facts);
-    var m = WF.matchCheck(state.text);
-    state.match = m;
-    if (!m.ok) { state.noMatch = m; state.step = 15; renderNoMatch(); return; }
-    state.noMatch = null;
-    state.questions = WF.buildQuestions(state.facts, state.rank[0] && state.rank[0].template);
-    state.answers = WF.defaultAnswers(state.questions);
-    state.step = 2;
+    if (!state.selectedTemplateId || !state.rank.slice(0, 3).some(function (r) { return r.template.id === state.selectedTemplateId; })) {
+      state.selectedTemplateId = state.rank[0] && state.rank[0].template.id;
+    }
+    refreshQuestions(true);
+    saveDraft(); setStep(2);
     renderStep2();
-  }
-
-  function renderNoMatch() {
-    var m = state.noMatch || { suggestions: [] };
-    app.innerHTML = '';
-    var sug = (m.suggestions || []).map(function (x) {
-      return '<li><b>' + esc(x.name) + '</b>' + (x.problem_ar ? ' — ' + esc(x.problem_ar) : '') +
-        '<br><span class="muted">' + esc((x.why || []).join('، ') || 'قرابة عامة بس') + '</span></li>';
-    }).join('');
-    var card = el(
-      '<section class="card" id="nomatch">' +
-        '<div class="step-head"><span class="step-num">!</span><h2>مفيش قالب مناسب لطلبك</h2></div>' +
-        '<p style="margin:0 0 10px">الطلب اللي كتبتيه مش قريب من أي قالب من القوالب المجرّبة، ومش هخمّن وأركّب لك حاجة مشابهة.</p>' +
-        '<p class="muted" style="margin:0 0 6px">أقرب اقتراحات (للمراجعة بس — من غير تركيب ومن غير ملف تحميل):</p>' +
-        (sug ? '<ul class="lines">' + sug + '</ul>' : '<p class="muted">مفيش اقتراح قريب حتى.</p>') +
-        '<div class="row" style="margin-top:16px"><button class="btn" id="again2">أعد كتابة المشكلة</button></div>' +
-      '</section>'
-    );
-    app.appendChild(card);
-    card.querySelector('#again2').addEventListener('click', function () { state.step = 1; renderStep1(); });
   }
 
   function knownChips() {
     var f = state.facts, chips = [];
     f.sectors.forEach(function (s) { chips.push('<span class="chip">قطاع: ' + esc(WF.SECTOR_LABEL[s]) + '</span>'); });
     f.intents.slice(0, 5).forEach(function (i) { chips.push('<span class="chip">هدف: ' + esc(INTENT_LABEL[i] || i) + '</span>'); });
-    if (f.hours_before != null) chips.push('<span class="chip">قبل المعاد بـ ' + ar(f.hours_before) + ' ساعة</span>');
+    if (f.hours_before != null) chips.push('<span class="chip">قبل المعاد بـ ' + f.hours_before + ' ساعة</span>');
     if (f.channel) chips.push('<span class="chip">قناة: ' + esc(CHANNEL_LABEL[f.channel] || f.channel) + '</span>');
     if (f.data_source) chips.push('<span class="chip">بيانات: ' + esc(SOURCE_LABEL[f.data_source] || f.data_source) + '</span>');
     if (f.business_name) chips.push('<span class="chip">المكان: ' + esc(f.business_name) + '</span>');
@@ -116,26 +110,33 @@
   }
 
   function renderStep2() {
+    document.body.dataset.step='2';
     app.innerHTML = '';
     var top = state.rank.slice(0, 3);
     var card1 = el(
       '<section class="card">' +
         '<div class="step-head"><span class="step-num">٢</span><h2>اللي فهمته من كلامك</h2></div>' +
         '<div class="chips">' + knownChips() + '</div>' +
-        '<p class="muted" style="margin:14px 0 6px">أقرب قوالب:</p>' +
-        '<div class="chips">' + top.map(function (r) {
-          return '<span class="chip ' + (r === top[0] ? '' : 'grey') + '">' + esc(r.template.solution_ar) + ' · ' + esc(WF.SECTOR_LABEL[r.template.sector] || '') + '</span>';
+        (state.facts.quality && state.facts.quality.level !== 'clear' ? '<div class="warnbox" role="status">محتاجين تفاصيل أكتر: ' + esc(state.facts.quality.issues.join('، ')) + '</div>' : '') +
+        '<p class="muted" style="margin:14px 0 6px">اختار أنسب قالب من أقرب ٣:</p>' +
+        '<div class="template-grid" role="radiogroup" aria-label="اختيار القالب">' + top.map(function (r, i) {
+          var sel = r.template.id === state.selectedTemplateId;
+          return '<button type="button" role="radio" aria-checked="' + sel + '" class="template-card' + (sel ? ' sel' : '') + '" data-template="' + esc(r.template.id) + '">' +
+            '<b>' + (i === 0 ? 'الأقرب: ' : '') + esc(r.template.solution_ar) + '</b><span>' + esc(WF.SECTOR_LABEL[r.template.sector] || '') + ' · درجة المطابقة ' + r.score + '</span><small>' + esc((r.why || []).join(' · ')) + '</small></button>';
         }).join('') + '</div>' +
       '</section>'
     );
     app.appendChild(card1);
+    card1.querySelectorAll('[data-template]').forEach(function (b) {
+      b.addEventListener('click', function () { state.selectedTemplateId = b.dataset.template; refreshQuestions(true); saveDraft(); renderStep2(); });
+    });
 
     var qHtml = state.questions.length
       ? state.questions.map(function (q) {
           return '<div class="q" data-q="' + esc(q.id) + '"><h3>' + esc(q.text) + '</h3><div class="opts">' +
             q.options.map(function (o) {
               var sel = state.answers[q.id] === o.value ? ' sel' : '';
-              return '<button class="opt' + sel + '" data-qid="' + esc(q.id) + '" data-val="' + esc(o.value) + '">' +
+              return '<button type="button" aria-pressed="' + (sel ? 'true' : 'false') + '" class="opt' + sel + '" data-qid="' + esc(q.id) + '" data-val="' + esc(o.value) + '">' +
                 esc(o.label) + (o.def ? '<span class="def">مقترح</span>' : '') + '</button>';
             }).join('') + '</div></div>';
         }).join('')
@@ -144,11 +145,11 @@
     var card2 = el(
       '<section class="card">' +
         '<div class="step-head"><span class="step-num">٣</span><h2>' +
-          (state.questions.length ? 'أسئلة ناقصة (' + ar(state.questions.length) + ')' : 'مفيش أسئلة') + '</h2></div>' +
-        '<p class="muted" style="margin:0 0 6px">الأسئلة تحت بتغيّر شكل الورك فلو فعلًا، ومش بنسأل عن حاجة مش منطبقة على القالب اللي اتختار. فيه اختيار مقترح في كل سؤال.</p>' +
+          (state.questions.length ? 'اختاري وكمّلي (' + state.questions.length + ' سؤال)' : 'مفيش أسئلة') + '</h2></div>' +
+        '<p class="muted" style="margin:0 0 6px">اختاري من الجاهز، والمقترح متعلم. القناة ومصدر البيانات باينين عشان تصححيهم.</p>' +
         qHtml +
-        '<div class="row" style="margin-top:18px"><button class="btn" id="build">ركّب الورك فلو</button>' +
-        '<button class="btn ghost small" id="back">رجوع</button></div>' +
+        '<div class="row" style="margin-top:18px"><button type="button" class="btn" id="build">ركّب الورك فلو</button>' +
+        '<button type="button" class="btn ghost small" id="back">عدّل المشكلة</button></div>' +
       '</section>'
     );
     app.appendChild(card2);
@@ -157,41 +158,42 @@
       b.addEventListener('click', function () {
         state.answers[b.dataset.qid] = b.dataset.val;
         var box = b.closest('.q');
-        box.querySelectorAll('.opt').forEach(function (x) { x.classList.remove('sel'); });
-        b.classList.add('sel');
+        box.querySelectorAll('.opt').forEach(function (x) { x.classList.remove('sel'); x.setAttribute('aria-pressed', 'false'); });
+        b.classList.add('sel'); b.setAttribute('aria-pressed', 'true'); saveDraft();
       });
     });
-    card2.querySelector('#back').addEventListener('click', function () { state.step = 1; renderStep1(); });
+    card2.querySelector('#back').addEventListener('click', function () { setStep(1); renderStep1(); });
     card2.querySelector('#build').addEventListener('click', build);
   }
 
   function build() {
-    state.result = WF.generate({ text: state.text, answers: state.answers });
-    if (state.result.noMatch) { state.noMatch = state.result; state.step = 15; renderNoMatch(); return; }
-    state.step = 3;
+    state.result = WF.generate({ text: state.text, answers: state.answers, template_id: state.selectedTemplateId }); saveDraft();
+    setStep(3);
     renderResult();
   }
 
   function statusCell(c) {
-    if (c.status === 'pass') return '<span class="ok">✓ عدّى</span>' + (c.skipped ? ' <span class="pill">مش لازم هنا</span>' : '');
+    if (c.status === 'pass') return '<span class="ok">✓ عدّى</span>';
+    if (c.status === 'skipped') return '<span class="pill">اتخطى · مش لازم هنا</span>';
     return '<span class="bad">✗ فشل</span>';
   }
 
   function renderResult() {
+    document.body.dataset.step='3';
     var r = state.result, s = r.summary, spec = r.spec;
     app.innerHTML = '';
     var head = el(
       '<section class="card" id="result-head">' +
         '<div class="row" style="justify-content:space-between;align-items:flex-start">' +
           '<div><h2 class="result-name">' + esc(s.name) + '</h2>' +
-          '<div class="chips"><span class="chip">القالب: ' + esc(r.template.solution_ar || r.template.name) + '</span>' +
+           '<div class="chips"><span class="chip">قالب: <bdi dir="ltr">' + esc(r.template.id) + '</bdi></span>' +
           '<span class="chip grey">' + esc(WF.SECTOR_LABEL[r.template.sector] || '') + '</span>' +
-          '<span class="chip ' + (spec.confidence < 0.65 ? 'warn' : '') + '">' + (spec.confidence < 0.65 ? 'مش متأكد · ' : 'متطابق · ') + 'ثقة ' + ar(Math.round(spec.confidence * 100)) + '٪</span>' +
-          (r.fallbackUsed ? '<span class="chip grey">قالب آمن عام</span>' : '') +
-          (state.demo ? '<span class="chip demo">وضع تجربة · بيانات وهمية</span>' : '') + '</div></div>' +
-          '<div class="row"><button class="btn" id="dl">نزّل ملف n8n</button>' +
-          '<button class="btn ghost small" id="copy">انسخ الملف</button></div>' +
+          '<span class="chip grey">ثقة ' + Math.round(spec.confidence * 100) + '٪</span>' +
+          (r.fallbackUsed ? '<span class="chip grey">قالب آمن عام</span>' : '') + '</div></div>' +
+          '<div class="row"><button type="button" class="btn" id="dl"' + (r.blockedDownload ? ' disabled aria-disabled="true"' : '') + '>نزّل ملف n8n</button>' +
+          '<button type="button" class="btn ghost small" id="copy"' + (r.blockedDownload ? ' disabled aria-disabled="true"' : '') + '>انسخ JSON</button></div>' +
         '</div>' +
+        (r.blockedDownload ? '<div class="warnbox" role="alert"><b>التنزيل متوقف لحد ما نوضّح:</b><br>' + esc((r.blockedReasons || []).join(' · ')) + '</div>' : '') +
         '<ul class="lines">' + s.lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>' +
       '</section>'
     );
@@ -207,48 +209,22 @@
     var setupList = s.setup || [];
     if (setupList.length) {
       var setupCard = el(
-        '<section class="card" id="setup"><h2>قايمة الإعداد (' + WF.arSteps(setupList.length) + ')</h2>' +
+        '<section class="card" id="setup"><h2>طريقة التركيب والاستخدام (' + WF.arSteps(setupList.length) + ')</h2>' +
           '<ol class="steps-list">' + setupList.map(function (x) {
             return '<li><b>' + esc(x.title) + '</b><br><span class="muted">' + esc(x.where) + '</span><br>' + esc(x.what) + '</li>';
           }).join('') + '</ol>' +
-          '<div class="okbox">نفس القايمة مكتوبة جوه الورك فلو في ستيكي نوت «⚙️ الإعداد». ولو أي حساب مش مربوط، الورك فلو بيكمل ببيانات تجربة والنتيجة بتظهر في نود «📤 النتيجة».</div>' +
+          '<div class="okbox">نفس الطريقة مكتوبة جوه الورك فلو في ستيكي نوت «⚙️ التركيب والاستخدام»، والنودز اللي محتاجة ربط متوقفة (Disabled) لحد ما تربطيها — مش هتفتح بمثلث أحمر.</div>' +
         '</section>'
       );
       app.appendChild(setupCard);
     }
 
-    var moneyCard = el(
-      '<section class="card" id="money"><h2>تقدير التوفير الشهري</h2>' +
-        '<p class="muted">حساب تقديري بس — بيتغير على حسب شغلك.</p>' +
-        '<div class="row"><label>عدد الحالات في الشهر<br><input id="m-count" type="number" min="0" step="1" value="100"></label>' +
-        '<label>قيمة الحالة الواحدة (ج.م)<br><input id="m-value" type="number" min="0" step="10" value="150"></label>' +
-        '<label>نسبة الحالات اللي بتتدارك (٪)<br><input id="m-rate" type="number" min="0" max="100" step="5" value="30"></label></div>' +
-        '<div class="money-out" id="m-out"></div>' +
-        '<div class="muted" style="font-size:12px">الرقم تقديري: عدد الحالات × قيمة الحالة × نسبة التدارك. مش وعد بنتيجة.</div>' +
-      '</section>'
-    );
-    app.appendChild(moneyCard);
-    (function () {
-      var ci = moneyCard.querySelector('#m-count'), vi = moneyCard.querySelector('#m-value'), ri = moneyCard.querySelector('#m-rate'), out = moneyCard.querySelector('#m-out');
-      function calc() {
-        var c = Math.max(0, Number(ci.value) || 0), v = Math.max(0, Number(vi.value) || 0), r = Math.min(100, Math.max(0, Number(ri.value) || 0));
-        var save = Math.round(c * v * r / 100);
-        var hrs = Math.round(c * 4 / 60);
-        out.innerHTML = '<b>' + ar(save.toLocaleString('en-US')) + ' ج.م</b> توفير شهري تقديري · وحوالي <b>' + ar(hrs) + ' ساعة</b> متابعة يدوية أقل';
-      }
-      [ci, vi, ri].forEach(function (x) { x.addEventListener('input', calc); });
-      calc();
-    })();
-
     var checksCard = el(
-      '<section class="card" id="checks"><h2>فحوص ملف n8n (' + ar(s.checks_total) + ')</h2>' +
-        '<p class="muted" style="margin:0 0 8px">الفحوص دي بتتأكد إن الملف سليم ومترابط ومفيهوش مفاتيح مخترعة. مش بتقول إن القالب مناسب لطلبك — المطابقة اتبنت على: ' + esc((spec.match_why || []).join('، ') || 'تشابه الهدف والقطاع') + '.</p>' +
+       '<section class="card" id="checks"><h2>الفحوص قبل التسليم (' + s.checks_total + ') · عدّى ' + s.checks_passed + ' · اتخطى ' + (s.checks_skipped || 0) + ' · فشل ' + s.checks_failed + '</h2>' +
         '<table><thead><tr><th>الفحص</th><th style="width:110px">النتيجة</th><th>التفاصيل</th></tr></thead><tbody>' +
         r.checks.map(function (c) {
           return '<tr><td>' + esc(c.name) + '</td><td>' + statusCell(c) + '</td><td class="muted">' + esc(c.detail) + '</td></tr>';
         }).join('') +
-        '<tr><td>تجربة على صفوف وهمية</td><td>' + (r.dryRun.status === 'ok' ? '<span class="ok">✓ اشتغل</span>' : (r.dryRun.status === 'skipped' ? '<span class="pill">متخطي</span>' : '<span class="bad">✗ فشل</span>')) +
-        '</td><td class="muted">' + esc((r.dryRun.notes || []).join(' · ') || ('طلع ' + r.dryRun.produced + ' رسالة من صفوف وهمية')) + '</td></tr>' +
         '</tbody></table>' +
         (r.fixes.length ? '<div class="okbox">إصلاح تلقائي: ' + esc(r.fixes.map(function (f) { return f.action; }).join(' / ')) + '</div>' : '') +
         ((r.notes || []).length ? '<div class="okbox">' + esc(r.notes.join(' · ')) + '</div>' : '') +
@@ -258,31 +234,32 @@
     app.appendChild(checksCard);
 
     var specCard = el(
-      '<section class="card" id="spec"><h2>المواصفات اللي اتكتبت</h2>' +
+      '<section class="card" id="spec"><h2>المواصفات اللي اتكتبت (بدل ما النموذج يكتب JSON)</h2>' +
         '<div class="kv">' +
-          '<div>القالب</div><div>' + esc(r.template.solution_ar) + ' · ' + esc(WF.SECTOR_LABEL[r.template.sector] || '') + '</div>' +
+           '<div>القالب</div><div><bdi dir="ltr">' + esc(r.template.id) + '</bdi> · ' + esc(r.template.solution_ar) + '</div>' +
           '<div>التشغيل</div><div>' + esc(spec.trigger.type === 'event' ? 'عند حدث' : (spec.trigger.every === 'hour' ? 'كل ساعة' : spec.trigger.every === 'week' ? 'أسبوعي' : 'يومي ' + spec.trigger.at)) + '</div>' +
-          '<div>مصدر البيانات</div><div>' + esc(SOURCE_LABEL[spec.data_source] || spec.data_source) + '</div>' +
+           '<div>مصدر البيانات</div><div>' + esc(SOURCE_LABEL[spec.data_source] || spec.data_source) + ' · التشغيل على شيت جوجل. ' + esc(spec.data_source_note || '') + '</div>' +
           '<div>القناة</div><div>' + esc(spec.channel === 'owner_only' ? 'المالك بس (تيليجرام)' : 'واتساب للعميل + ملخص للمالك') + '</div>' +
-          '<div>قبل المعاد</div><div>' + ar(spec.timing.hours_before) + ' ساعة</div>' +
+          '<div>قبل المعاد</div><div>' + spec.timing.hours_before + ' ساعة</div>' +
           '<div>شروط التوقف</div><div>' + esc(spec.stop_conditions.map(function (x) { return STOP_LABEL[x] || x; }).join('، ')) + '</div>' +
           '<div>موافقة بشرية</div><div>' + (spec.needs_human_approval ? 'آه' : 'لأ') + '</div>' +
-          '<div>المنطقة الزمنية</div><div>توقيت القاهرة</div>' +
+          '<div>المنطقة الزمنية</div><div>' + esc(spec.settings.timezone) + '</div>' +
         '</div>' +
-        '<details><summary>كل المواصفات (بصيغة تقنية)</summary><pre>' + esc(JSON.stringify(spec, null, 2)) + '</pre></details>' +
-        '<details><summary>اللي الكود غيّره في القالب (' + ar(r.patches.length) + ' تعديل)</summary>' +
+        '<details><summary>كل المواصفات JSON</summary><pre>' + esc(JSON.stringify(spec, null, 2)) + '</pre></details>' +
+        '<details><summary>اللي الكود غيّره في القالب (' + r.patches.length + ' تعديل)</summary>' +
           '<table><thead><tr><th>مكان</th><th>المفتاح</th><th>قبل</th><th>بعد</th></tr></thead><tbody>' +
           r.patches.map(function (p) {
             return '<tr><td>' + esc(p.where) + '</td><td class="mono">' + esc(p.key) + '</td><td class="mono">' + esc(p.from) + '</td><td class="mono">' + esc(p.to) + '</td></tr>';
           }).join('') + '</tbody></table></details>' +
-        '<details><summary>ملف n8n الناتج (تقني)</summary><pre>' + esc(JSON.stringify(r.workflow, null, 2).slice(0, 6000)) + '</pre></details>' +
+        '<details><summary>ملف n8n الناتج</summary><pre>' + esc(JSON.stringify(r.workflow, null, 2).slice(0, 6000)) + '</pre></details>' +
       '</section>'
     );
     app.appendChild(specCard);
 
-    var again = el('<div class="row" style="margin:6px 0 30px"><button class="btn ghost" id="again">مشكلة تانية</button></div>');
+    var again = el('<div class="row" style="margin:6px 0 30px"><button type="button" class="btn ghost" id="edit-answers">عدّل الإجابات</button><button type="button" class="btn ghost" id="again">مشكلة تانية</button></div>');
     app.appendChild(again);
-    again.querySelector('#again').addEventListener('click', function () { state.step = 1; state.result = null; renderStep1(); });
+    again.querySelector('#edit-answers').addEventListener('click', function () { setStep(2); renderStep2(); });
+    again.querySelector('#again').addEventListener('click', resetAll);
 
     head.querySelector('#dl').addEventListener('click', function () {
       var blob = new Blob([JSON.stringify(r.workflow, null, 2)], { type: 'application/json' });
@@ -334,33 +311,22 @@
       var k = '';
       try { k = localStorage.getItem('wfgen_gemini_key') || ''; } catch (e) { k = ''; }
       status.textContent = k
-        ? '✓ مفتاح محفوظ في المتصفح (' + k.slice(0, 4) + '…' + k.slice(-4) + ') · مسار الـAI جاهز للتجربة'
+        ? '✓ في مفتاح محفوظ على الجهاز ده. ما تشاركيش الجهاز أو المفتاح مع حد.'
         : 'مفيش مفتاح · المحرّك شغال بالقواعد وده كافي لاختيار القالب';
     }
+    var del = box.querySelector('#ai-delete');
+    if (del) del.addEventListener('click', function () { try { localStorage.removeItem('wfgen_gemini_key'); } catch (e) {} input.value = ''; paint(); });
     btn.addEventListener('click', function () {
       var v = (input.value || '').trim();
       try { if (v) localStorage.setItem('wfgen_gemini_key', v); else localStorage.removeItem('wfgen_gemini_key'); } catch (e) {}
       input.value = '';
       paint();
     });
-    var testBtn = box.querySelector('#ai-test');
-    if (testBtn) testBtn.addEventListener('click', async function () {
-      var k = '';
-      try { k = localStorage.getItem('wfgen_gemini_key') || ''; } catch (e) { k = ''; }
-      if (!k) { status.textContent = 'حطي المفتاح الأول وبعدين اختبريه.'; return; }
-      status.textContent = 'بجرّب المفتاح…';
-      var r = await WF.aiCall(k, 'اكتب كلمة واحدة: جاهز');
-      status.textContent = r.ok
-        ? ('✓ المفتاح شغال · الموديل: ' + r.model + ' · رد: ' + String(r.text || '').slice(0, 40))
-        : ('✗ المفتاح ما اشتغلش · ' + r.error);
-    });
     paint();
   }
 
-  var cnt = document.getElementById('tpl-count');
-  if (cnt && window.WF && WF.TEMPLATES) cnt.textContent = ar(WF.TEMPLATES.length);
-
   renderAiSettings();
+  loadDraft();
   if (!demo()) renderStep1();
   window.__state = state;
 })();

@@ -1,7 +1,7 @@
 /* ============================================================================
    مولّد الورك فلو v2 · المحرّك
    الفكرة: النموذج (أو المحرّك هنا) بيفهم المشكلة ويملا «مواصفات» صغيرة،
-   والكود بيركّب ملف n8n من القوالب الـ٥٤ المجرّبة، وبعدين ٨ فحوص آلية.
+   والكود بيركّب ملف n8n من القوالب الـ٧٤ المجرّبة، وبعدين ١٠ فحوص آلية.
    ========================================================================== */
 (function (root, factory) {
   var api = factory(root);
@@ -20,43 +20,39 @@
     clinic: 'عيادات', pharmacy: 'صيدليات', restaurant: 'مطاعم وكافيهات',
     salon: 'صالونات وكوافير', retail: 'متاجر ومحلات', office: 'مكاتب وخدمات',
     education: 'مراكز تعليمية', realestate: 'تسويق عقاري', shipping: 'شحن وتوصيل',
-    garage: 'ورش صيانة سيارات', travel: 'سياحة وسفر',
-    maintenance: 'صيانة أجهزة وخدمات فنية'
+    garage: 'ورش صيانة سيارات', travel: 'سياحة وسفر'
   };
 
   /* نسخ النودز على سيرفر مروة — defaultVersion من /types/nodes.json.
      المصدر الوحيد للحقيقة: أي نود بيتظبط من الخريطة دي، ومفيش رقم نسخة مكتوب في أي مكان تاني. */
-  // ✅ إصدارات النودز المسموحة = الافتراضي الحقيقي في n8n-nodes-base 1.121.68
-  // (دي الحزمة اللي بتيجي مع n8n 1.123.109 — سيرفر مروة). اتأكدت من dist بتاع الحزمة نفسها.
   var SERVER_NODE_VERSIONS = {
-    'n8n-nodes-base.set': 3.4,
-    'n8n-nodes-base.httpRequest': 4.3,
-    'n8n-nodes-base.if': 2.3,
-    'n8n-nodes-base.filter': 2.3,
-    'n8n-nodes-base.switch': 3.4,
-    'n8n-nodes-base.merge': 3.2,
-    'n8n-nodes-base.scheduleTrigger': 1.3,
-    'n8n-nodes-base.webhook': 2.1,
-    'n8n-nodes-base.formTrigger': 2.3,
+    'n8n-nodes-base.set': 3.5,
+    'n8n-nodes-base.httpRequest': 4.5,
+    'n8n-nodes-base.if': 2.4,
+    'n8n-nodes-base.filter': 2.4,
+    'n8n-nodes-base.switch': 3.5,
+    'n8n-nodes-base.merge': 3.3,
+    'n8n-nodes-base.scheduleTrigger': 1.4,
+    'n8n-nodes-base.webhook': 2.3,
+    'n8n-nodes-base.formTrigger': 2.8,
     'n8n-nodes-base.respondToWebhook': 1.5,
-    'n8n-nodes-base.executeWorkflow': 1.3,
+    'n8n-nodes-base.executeWorkflow': 1.4,
     'n8n-nodes-base.code': 2,
-    'n8n-nodes-base.wait': 1.1,
+    'n8n-nodes-base.wait': 1.2,
     'n8n-nodes-base.noOp': 1,
     'n8n-nodes-base.stickyNote': 1,
     'n8n-nodes-base.errorTrigger': 1,
-    'n8n-nodes-base.manualTrigger': 1,
     'n8n-nodes-base.googleSheets': 4.7,
     'n8n-nodes-base.gmail': 2.2,
     'n8n-nodes-base.telegram': 1.2,
-    'n8n-nodes-base.slack': 2.4,
-    'n8n-nodes-base.whatsApp': 1.1,
+    'n8n-nodes-base.slack': 2.7,
+    'n8n-nodes-base.whatsApp': 1,
     'n8n-nodes-base.whatsAppTrigger': 1,
     '@n8n/n8n-nodes-langchain.openAi': 2.3
   };
 
   // نودز شكلها اتغير بين نسخة قديمة ونسخة السيرفر: بنطلعها لأقل نسخة متوافقة مع شكل القالب
-  var VERSION_FLOOR = {};  // كل النودز بقت على الإصدار الافتراضي الصح لـ 1.123.109
+  var VERSION_FLOOR = { 'n8n-nodes-base.formTrigger': 2.2 };
 
   var NODE_VERSION_FIX = SERVER_NODE_VERSIONS;
 
@@ -73,12 +69,16 @@
   }
 
   var PLACEHOLDERS = {
-    sheet: '1AqfGoUq7-PPlMSXKC8aJQU_fw_mBG6BKX3F_vuZ2Ylw',
-    telegram: '<YOUR_CHAT_ID>',
-    whatsapp: 'PUT_WHATSAPP_PHONE_NUMBER_ID_HERE',
-    business: 'اسم المكان',
-    review: 'PUT_REVIEW_LINK_HERE'
+    sheet: 'PUT_YOUR_SHEET_ID_HERE',
+    telegram: 'PUT_YOUR_TELEGRAM_CHAT_ID_HERE',
+    whatsapp: 'PUT_YOUR_WHATSAPP_PHONE_NUMBER_ID_HERE',
+    business: 'PUT_YOUR_PLACE_NAME_HERE',
+    review: 'PUT_YOUR_REVIEW_LINK_HERE',
+    token: 'PUT_YOUR_TOKEN_IN_N8N_CREDENTIALS',
+    url: 'PUT_YOUR_WEBHOOK_URL_HERE',
+    template: 'PUT_YOUR_WHATSAPP_TEMPLATE_NAME_HERE'
   };
+  var CHECK_TOTAL = 10;
 
   var STOP_STATUSES = {
     paid: ['مسدد', 'مدفوع', 'اتقفل', 'تم الدفع'],
@@ -113,11 +113,6 @@
     return norm(s).split(' ').filter(function (w) { return w.length > 2; });
   }
 
-  var STOPWORDS = {};
-  ('علي في من عن ان او ال مع كل اللي انه هو هي انا احنا عايز عايزه محتاج محتاجه عندي عندنا بتاع بتاعه حاجه حاجات شويه كمان بس ازاي ايه ليه ده دي دا كده برضه اوي جدا ممكن لازم عشان علشان لكن ولا ثم قد كان كانت يكون تكون فيه فيها فيه فيهم عليه عليها ليه لها بين قبل بعد تحت فوق حول خلال عند لدي ايضا كتير كتير قليل').split(' ').forEach(function (w) { STOPWORDS[w] = 1; });
-
-  function ar(x) { return String(x == null ? '' : x).replace(/[0-9]/g, function (c) { return '٠١٢٣٤٥٦٧٨٩'[+c]; }); }
-
   function has(text, list) {
     var n = ' ' + norm(text) + ' ';
     for (var i = 0; i < list.length; i++) {
@@ -144,8 +139,7 @@
     education: ['كورس', 'كورسات', 'مركز تعليمي', 'طلبه', 'طلاب', 'مدرسه', 'سنتر', 'شهاده'],
     realestate: ['عقار', 'عقاري', 'شقه', 'وحدات', 'وحده', 'معاينه', 'كمبوند', 'real estate'],
     shipping: ['شحن', 'توصيل', 'اوردر', 'مندوب', 'دليفري', 'بوليصة', 'shipping'],
-    garage: ['ورشه', 'سياره', 'سيارات', 'قطع غيار', 'ميكانيكا', 'garage', 'سمكره', 'دهان سيارات'],
-    maintenance: ['تكييف', 'تكييفات', 'صيانه أجهزه', 'صيانة أجهزة', 'أجهزه منزليه', 'اجهزه منزليه', 'اجهزة منزلية', 'تصليح', 'فني', 'فنيين', 'بوتاجاز', 'غساله', 'غسالة', 'ثلاجه', 'ثلاجة', 'سخان', 'ميكروويف', 'كهربائي', 'سباك', 'صيانه'],
+    garage: ['ورشه', 'سياره', 'سيارات', 'صيانه', 'قطع غيار', 'ميكانيكا', 'garage'],
     travel: ['سفر', 'تاشيره', 'تذاكر', 'رحله', 'رحلات', 'عمره', 'حج', 'فندق', 'travel']
   };
 
@@ -216,24 +210,58 @@
   var APPROVAL_KW = ['موافقه', 'يوافق', 'مراجعه قبل الارسال', 'قبل ما يتبعت', 'اشوف الرساله', 'اوافق', 'مراجعه بشريه'];
   var SUCCESS_KW = { confirmed: ['تاكيد', 'يتاكد', 'اكد'], paid: ['دفع', 'يسدد', 'سداد'], reply: ['رد', 'يرد'], report: ['تقرير', 'ملخص'] };
 
+  var NEGATION_RE = /(^|\s)(مش|مو|لا|لأ|بدون|من غير|ممنوع|بلاش|متعملش|ما تعملش|لا تستخدم|مش عايز|مش عايزه|مش عاوز|مش عاوزه|مش محتاج|مش محتاجه)(\s|$)/;
+  function isNegated(text, keyword) {
+    var n = ' ' + norm(text) + ' ', k = norm(keyword);
+    if (!k || /^(مش|مبي|ما)/.test(k)) return false;
+    var idx = n.indexOf(k);
+    while (idx !== -1) {
+      var before = n.slice(Math.max(0, idx - 55), idx);
+      var after = n.slice(idx + k.length, idx + k.length + 18);
+      if (NEGATION_RE.test(before) || /^\s*(لأ|لا|مش|ممنوع)(\s|$)/.test(after)) return true;
+      idx = n.indexOf(k, idx + k.length);
+    }
+    return false;
+  }
+  function assessInputQuality(text, facts) {
+    var raw = String(text || '').trim(), n = norm(raw), ws = n.split(' ').filter(Boolean);
+    var issues = [], score = 1;
+    if (raw.length < 18) { score -= 0.45; issues.push('الوصف قصير جدًا'); }
+    if (ws.length < 4) { score -= 0.35; issues.push('محتاجين جملة أوضح'); }
+    var letters = (raw.match(/[\p{L}]/gu) || []).length;
+    if (letters < 12) { score -= 0.4; issues.push('مفيش كلمات كفاية'); }
+    if (/(.)\1{5,}/.test(raw)) { score -= 0.35; issues.push('في حروف مكررة كتير'); }
+    var known = (facts.sectors.length ? 1 : 0) + Math.min(2, facts.intents.length);
+    if (!known) { score -= 0.55; issues.push('مش واضح نوع المكان ولا المشكلة'); }
+    else if (known === 1) { score -= 0.22; issues.push('محتاجين تفاصيل أكتر عن المكان أو المشكلة'); }
+    if (!known && (raw.match(/[\u0600-\u06FF]/g) || []).length < 5) score -= 0.3;
+    var arabicOrEnglish = ws.filter(function (w) { return /[\u0600-\u06FFa-z]/i.test(w) && w.length > 2; }).length;
+    if (ws.length && arabicOrEnglish / ws.length < 0.45) { score -= 0.3; issues.push('الكلام مش مفهوم كفاية'); }
+    score = Math.max(0, Math.min(1, Math.round(score * 100) / 100));
+    return { score: score, level: score >= 0.72 ? 'clear' : (score >= 0.45 ? 'needs_detail' : 'unclear'), issues: issues };
+  }
+
   function extractFacts(text) {
     var raw = String(text || '');
-    var facts = { text: raw, sectors: [], intents: [], channel: null, data_source: null, trigger: null, hours_before: null, stops: [], approval: null, success: null, business_name: null, matched: {} };
+    var facts = { text: raw, sectors: [], intents: [], channel: null, data_source: null, trigger: null, hours_before: null, stops: [], approval: null, success: null, business_name: null, matched: {}, negated: { sectors: [], intents: [], channels: [], sources: [] }, quality: null };
 
     Object.keys(SECTOR_KW).forEach(function (k) {
       var hit = has(raw, SECTOR_KW[k]);
-      if (hit) { facts.sectors.push(k); facts.matched['sector:' + k] = hit; }
+      if (hit && isNegated(raw, hit)) facts.negated.sectors.push(k);
+      else if (hit) { facts.sectors.push(k); facts.matched['sector:' + k] = hit; }
     });
     Object.keys(INTENT_KW).forEach(function (k) {
       var hit = has(raw, INTENT_KW[k]);
-      if (hit) { facts.intents.push(k); facts.matched['intent:' + k] = hit; }
+      if (hit && isNegated(raw, hit)) facts.negated.intents.push(k);
+      else if (hit) { facts.intents.push(k); facts.matched['intent:' + k] = hit; }
     });
     var ch = null;
-    Object.keys(CHANNEL_KW).forEach(function (k) { var h = has(raw, CHANNEL_KW[k]); if (h && !ch) { ch = k; facts.matched['channel:' + k] = h; } });
+    Object.keys(CHANNEL_KW).forEach(function (k) { var h = has(raw, CHANNEL_KW[k]); if (h && isNegated(raw, h)) facts.negated.channels.push(k); else if (h && !ch) { ch = k; facts.matched['channel:' + k] = h; } });
     facts.channel = ch;
-    Object.keys(SOURCE_KW).forEach(function (k) { var h = has(raw, SOURCE_KW[k]); if (h && !facts.data_source) { facts.data_source = k; facts.matched['source:' + k] = h; } });
+    Object.keys(SOURCE_KW).forEach(function (k) { var h = has(raw, SOURCE_KW[k]); if (h && isNegated(raw, h)) facts.negated.sources.push(k); else if (h && !facts.data_source) { facts.data_source = k; facts.matched['source:' + k] = h; } });
     var ap = has(raw, APPROVAL_KW);
-    if (ap) { facts.approval = true; facts.matched['approval'] = ap; }
+    if (ap && isNegated(raw, ap)) facts.approval = false;
+    else if (ap) { facts.approval = true; facts.matched['approval'] = ap; }
 
     Object.keys(SUCCESS_KW).forEach(function (k) { var h = has(raw, SUCCESS_KW[k]); if (h && !facts.success) facts.success = k; });
 
@@ -278,8 +306,9 @@
       var isSectorWord = Object.keys(SECTOR_KW).some(function (k) {
         return SECTOR_KW[k].some(function (w) { return norm(w) === norm(cand); });
       });
-      if (generic.indexOf(norm(cand)) === -1 && !isSectorWord) facts.business_name = nameM[1] + ' ' + cand;
+      if (generic.indexOf(norm(cand)) === -1 && !isSectorWord && !/^و/.test(cand) && !/(بينسوا|عايز|عاوز|محتاج|مش)/.test(cand)) facts.business_name = nameM[1] + ' ' + cand;
     }
+    facts.quality = assessInputQuality(raw, facts);
     return facts;
   }
 
@@ -289,80 +318,42 @@
     return norm([t.name, t.problem_ar, t.solution_ar, (t.tags || []).join(' ')].join(' '));
   }
 
-  var SECTOR_ALIAS = { maintenance: 'garage' };
-
   function scoreTemplate(t, facts) {
     var score = 0, why = [];
     if (facts.sectors.length) {
       if (facts.sectors.indexOf(t.sector) !== -1) { score += 34; why.push('نفس القطاع: ' + SECTOR_LABEL[t.sector]); }
-      else if (facts.sectors.some(function (x) { return SECTOR_ALIAS[x] === t.sector; })) { score += 30; why.push('قطاع قريب: ' + SECTOR_LABEL[t.sector]); }
       else { score -= 9; }
     }
     var hitIntents = [];
     facts.intents.forEach(function (it) {
       if ((t.tags || []).indexOf(it) !== -1) { score += 16; hitIntents.push(it); }
     });
-    if (hitIntents.length) why.push('نفس الهدف: ' + hitIntents.map(tagAr).join('، '));
+    if (hitIntents.length) why.push('نفس الهدف: ' + hitIntents.join('، '));
 
     var tw = templateText(t).split(' ');
     var tset = {}; tw.forEach(function (w) { tset[w] = 1; });
     var overlap = [];
-    words(facts.text).forEach(function (w) {
-      if (!w || w.length < 4 || STOPWORDS[w]) return;
-      if (tset[w] && overlap.indexOf(w) === -1) overlap.push(w);
-    });
+    var negWords = (facts.negated && facts.negated.channels.indexOf('whatsapp') !== -1) ? ['واتساب','whatsapp','واتس'] : [];
+    words(facts.text).forEach(function (w) { if (negWords.indexOf(w) !== -1) return; if (tset[w] && overlap.indexOf(w) === -1) overlap.push(w); });
     if (overlap.length) { score += Math.min(15, overlap.length * 3); why.push('كلمات مشتركة: ' + overlap.slice(0, 4).join('، ')); }
 
     if (facts.trigger) {
       if (facts.trigger.type === 'event' && (t.trigger === 'form' || t.trigger === 'webhook' || t.trigger === 'whatsapp_event')) { score += 5; why.push('نفس نوع التشغيل: عند حدث'); }
       if (facts.trigger.type === 'schedule' && t.trigger === 'schedule') { score += 5; why.push('نفس نوع التشغيل: مجدول'); }
     }
-    if (facts.channel === 'whatsapp' && (t.channels || []).indexOf('whatsApp') !== -1) { score += 3; why.push('فيه مسار واتساب'); }
+    if (facts.channel === 'whatsapp') { if (t.sends_customer) { score += 28; why.push('بيبعت للعميل واتساب زي ما طلبت'); } else { score -= 42; why.push('تنبيه مالك بس، مش واتساب للعميل'); } }
     if (facts.channel === 'telegram' && (t.channels || []).indexOf('telegram') !== -1) { score += 2; why.push('فيه تنبيه تيليجرام'); }
+    if (facts.negated && facts.negated.sectors.indexOf(t.sector) !== -1) score -= 80;
+    if (facts.negated) facts.negated.intents.forEach(function (it) { if ((t.tags || []).indexOf(it) !== -1) score -= 45; });
+    if (facts.negated && facts.negated.channels.indexOf('whatsapp') !== -1 && t.sends_customer) score -= 85;
     if (t.trigger_count > 1) { score -= 5; }
-    return { score: score, why: why, hitIntents: hitIntents, overlap: overlap.length, strong: (hitIntents.length > 0 || overlap.length >= 2) };
-  }
-
-  var MATCH_MIN_SCORE = 26;
-
-  var TAG_LABEL = {
-    expiry: 'انتهاء الصلاحية', collection: 'تحصيل المدفوعات', reminder: 'تذكير بالمواعيد',
-    delivery: 'متابعة التسليم', escalate: 'تصعيد الحالات العاجلة', late_orders: 'الطلبات المتأخرة',
-    orders: 'الطلبات', payment: 'الدفع', cod: 'الدفع عند الاستلام', booking: 'الحجز',
-    reservation: 'الحجوزات', installments: 'الأقساط', renewal: 'التجديد', refund: 'الاسترجاع',
-    reorder: 'إعادة الشراء', winback: 'استرجاع العملاء', recall: 'استدعاء العملاء',
-    followup: 'المتابعة', report: 'تقرير للمالك', stock: 'المخزون', reviews: 'التقييمات',
-    complaints: 'الشكاوى', leads: 'العملاء المحتملين', attendance: 'الحضور', documents: 'المستندات'
-  };
-  function tagAr(t) { return TAG_LABEL[t] || t; }
-
-  var TRIGGER_LABEL = { scheduleTrigger: 'مجدول', formTrigger: 'فورم', webhook: 'ويب هوك', whatsAppTrigger: 'رسالة واتساب', manualTrigger: 'تشغيل يدوي' };
-
-  function matchCheck(text) {
-    var facts = extractFacts(text || '');
-    var rank = rankTemplates(facts);
-    var best = rank[0];
-    var ok = !!(best && best.strong && best.score >= MATCH_MIN_SCORE);
-    return {
-      ok: ok,
-      best: best ? { id: best.template.id, name: best.template.name, problem_ar: best.template.problem_ar, score: best.score, why: best.why } : null,
-      suggestions: (function () {
-        var seen = {}, out = [];
-        rank.forEach(function (r) {
-          if (r.score <= 0 || seen[r.template.name]) return;
-          seen[r.template.name] = 1;
-          out.push({ id: r.template.id, name: r.template.name, problem_ar: r.template.problem_ar, solution_ar: r.template.solution_ar, sector_ar: r.template.sector_ar, score: r.score, why: r.why });
-        });
-        return out.slice(0, 3);
-      })(),
-      facts: facts
-    };
+    return { score: score, why: why, hitIntents: hitIntents };
   }
 
   function rankTemplates(facts) {
     var rows = TEMPLATES.map(function (t) {
       var s = scoreTemplate(t, facts);
-      return { template: t, score: s.score, why: s.why, hitIntents: s.hitIntents, overlap: s.overlap, strong: s.strong };
+      return { template: t, score: s.score, why: s.why, hitIntents: s.hitIntents };
     });
     rows.sort(function (a, b) { return b.score - a.score || a.template.id.localeCompare(b.template.id); });
     return rows;
@@ -372,12 +363,12 @@
 
   var QUESTIONS = [
     {
-      id: 'data_source', text: 'البيانات موجودة فين دلوقتي؟', impact: 10,
+      id: 'data_source', text: 'البيانات موجودة فين دلوقتي؟ (التشغيل نفسه محتاج شيت جوجل)', impact: 10,
       options: [
-        { value: 'google_sheets', label: 'شيت جوجل', def: true },
-        { value: 'system', label: 'نظام أو برنامج (هيتربط بلينك)' },
-        { value: 'whatsapp_only', label: 'واتساب بس' },
-        { value: 'paper', label: 'ورق ودفاتر' }
+        { value: 'google_sheets', label: 'عندي شيت جوجل', def: true },
+        { value: 'system', label: 'نظام أو برنامج (هنصدّر لشيت أو نربطه بعدين)' },
+        { value: 'whatsapp_only', label: 'واتساب بس (هنعمل شيت للسجل)' },
+        { value: 'paper', label: 'ورق ودفاتر (هننقل البيانات لشيت)' }
       ],
       known: function (f) { return f.data_source; }
     },
@@ -423,10 +414,10 @@
     {
       id: 'approval', text: 'في خطوة موافقة بشرية قبل الإرسال؟', impact: 6,
       options: [
-        { value: 'no', label: 'لأ، يبعت لوحده', def: true },
-        { value: 'yes', label: 'آه، أنا أوافق الأول' }
+        { value: 'yes', label: 'آه، أوافق قبل الإرسال (الأأمن)', def: true },
+        { value: 'no', label: 'لأ، يبعت لوحده' }
       ],
-      known: function (f) { return f.approval === true ? 'yes' : null; }
+      known: function (f) { return f.approval === true ? 'yes' : (f.approval === false ? 'no' : null); }
     },
     {
       id: 'success', text: 'إيه النتيجة اللي تعتبر نجاح؟', impact: 4,
@@ -446,37 +437,29 @@
   }
 
   // بترجّع الأسئلة الناقصة بس (بحد أقصى ٦)، مرتبة بالأهمية
-  var STOP_TAGS = ['orders', 'payment', 'cod', 'delivery', 'booking', 'reservation', 'installments', 'collection', 'renewal', 'refund'];
-
-  function templateSendsCustomer(t) {
-    if (!t) return true;
-    if (t.sends_customer === false) return false;
-    try { if (t.workflow && !customerSendNodes(t.workflow).length) return false; } catch (e) {}
-    return (t.channels || []).indexOf('whatsApp') !== -1;
-  }
-
   function buildQuestions(facts, template) {
-    var qs = [];
-    var sendsCustomer = templateSendsCustomer(template);
-    var stopRelevant = !template ? true : (template.sends_customer !== false && (template.tags || []).some(function (x) { return STOP_TAGS.indexOf(x) !== -1; }));
+    var qs = [], tags = (template && template.tags) || [];
+    var sendsCustomer = !template || !!template.sends_customer;
+    var eventTemplate = template && ['form', 'webhook', 'whatsapp_event'].indexOf(template.trigger) !== -1;
     for (var i = 0; i < QUESTIONS.length; i++) {
       var q = QUESTIONS[i];
       if (q.onlyIf === 'timing' && template && !isTimingTemplate(template)) continue;
-      if (q.id === 'stop' && !stopRelevant) continue;
+      if (q.id === 'trigger' && eventTemplate) { qs.known = qs.known || {}; qs.known.trigger = 'event'; continue; }
+      if (q.id === 'approval' && !sendsCustomer) { qs.known = qs.known || {}; qs.known.approval = 'no'; continue; }
+      if (q.id === 'stop' && template && !sendsCustomer && tags.indexOf('collection') === -1 && tags.indexOf('reminder') === -1) continue;
+      if (q.id === 'success' && template && tags.indexOf('report') !== -1) { qs.known = qs.known || {}; qs.known.success = 'report'; continue; }
       var k = q.known(facts);
-      if (q.id === 'channel' && !sendsCustomer) k = 'owner_only';
-      if (k) { qs.known = qs.known || {}; qs.known[q.id] = k; continue; }
-      var opts = q.options;
-      if (q.id === 'channel' && !sendsCustomer) opts = q.options.filter(function (o) { return o.value === 'owner_only'; });
-      if (q.id === 'success' && template && (template.sends_customer === false)) {
-        opts = [{ value: 'report', label: 'تقرير/ملخص يوصل للمالك', def: true }, { value: 'confirmed', label: 'حد يتصرف على التنبيه' }];
+      var alwaysShow = (q.id === 'channel' || q.id === 'data_source');
+      if (k && !alwaysShow) { qs.known = qs.known || {}; qs.known[q.id] = k; continue; }
+      var opts = q.options.map(function (o) { return { value: o.value, label: o.label, def: k ? o.value === k : !!o.def }; });
+      if (q.id === 'channel' && facts.negated && facts.negated.channels.indexOf('whatsapp') !== -1) {
+        opts = opts.filter(function (o) { return o.value === 'owner_only'; }); opts[0].def = true;
       }
+      if (q.id === 'approval') opts.forEach(function (o) { o.def = o.value === (sendsCustomer ? 'yes' : 'no'); });
       qs.push({ id: q.id, text: q.text, impact: q.impact, options: opts, known_value: null });
     }
     qs.sort(function (a, b) { return b.impact - a.impact; });
-    var out = qs.slice(0, 6);
-    out.known = qs.known || {};
-    return out;
+    return qs.slice(0, 7);
   }
 
   function defaultAnswers(questions) {
@@ -509,14 +492,16 @@
     else if (s === 'already') stops = ['already'];
     if (facts.stops.indexOf('already') !== -1 && stops.indexOf('already') === -1) stops.push('already');
 
-    var channel = answers.channel || (facts.channel === 'telegram' ? 'owner_only' : 'whatsapp_owner');
+    var channel = answers.channel || ((facts.channel === 'telegram' || (facts.negated && facts.negated.channels.indexOf('whatsapp') !== -1)) ? 'owner_only' : 'whatsapp_owner');
     var ds = answers.data_source || facts.data_source || 'google_sheets';
 
     var spec = {
       template_id: t ? t.id : null,
       sector: t ? t.sector : (facts.sectors[0] || null),
       trigger: { type: trigType, every: trigType === 'schedule' ? every : null, at: '09:00' },
-      data_source: ds === 'system' ? 'system_api' : (ds === 'paper' ? 'google_sheets' : ds),
+      data_source: ds,
+      data_source_effective: 'google_sheets',
+      data_source_note: ds === 'google_sheets' ? 'البيانات في شيت جوجل.' : (ds === 'paper' ? 'البيانات على ورق: لازم تتنقل الأول لشيت جوجل بنفس الأعمدة المطلوبة.' : (ds === 'system' ? 'البيانات في نظام: صدّرها لشيت جوجل أو اربط النظام بـAPI قبل التشغيل.' : 'البيانات على واتساب بس: لازم شيت جوجل للبيانات وسجل الإرسال.')),
       channel: channel,
       timing: { hours_before: hb },
       stop_conditions: stops,
@@ -528,7 +513,8 @@
         telegram_chat_id: PLACEHOLDERS.telegram,
         whatsapp_phone_number_id: PLACEHOLDERS.whatsapp
       },
-      needs_human_approval: answers.approval === 'yes' || facts.approval === true,
+      needs_human_approval: (channel === 'owner_only' || !(t && t.sends_customer)) ? false : (facts.approval === false ? false : (answers.approval ? answers.approval === 'yes' : (facts.approval === true || !!(t && t.sends_customer)))),
+      channel_mismatch: !!((channel !== 'owner_only' && t && !t.sends_customer) || (facts.negated && facts.negated.channels.indexOf('whatsapp') !== -1 && channel !== 'owner_only')),
       success_metric: answers.success || facts.success || (t && t.tags.indexOf('report') !== -1 ? 'report' : 'confirmed'),
       confidence: 0
     };
@@ -536,14 +522,17 @@
     return spec;
   }
 
-  function specConfidence(spec, rank, template) {
-    var margin = 0;
-    if (rank && rank.length > 1) margin = Math.max(0, Math.min(1, (rank[0].score - rank[1].score) / 25));
-    var c = 0.45 + 0.3 * margin + 0.15 * Math.min(1, Math.max(0, (rank ? rank[0].score : 0) / 60));
-    if (spec.data_source && spec.data_source !== 'google_sheets') c -= 0.05;
-    if (spec.needs_human_approval) c -= 0.02;
-    if (!template) c = 0.3;
-    return Math.round(Math.max(0.35, Math.min(0.96, c)) * 100) / 100;
+  function specConfidence(spec, rank, template, facts) {
+    if (!template || !rank || !rank.length) return 0.15;
+    var sel = rank.filter(function (r) { return r.template.id === template.id; })[0];
+    var top = sel ? sel.score : rank[0].score, margin = rank.length > 1 ? top - rank[1].score : top;
+    if (facts && facts.negated && facts.negated.channels.indexOf('whatsapp') !== -1 && template.sends_customer) return 0.2;
+    if (facts && facts.channel === 'whatsapp' && !template.sends_customer) return Math.min(0.45, 0.18 + 0.3 * Math.max(0, Math.min(1, top / 70)));
+    var c = 0.18 + 0.52 * Math.max(0, Math.min(1, top / 70)) + 0.18 * Math.max(0, Math.min(1, margin / 25));
+    if (facts && facts.quality) c *= (0.35 + 0.65 * facts.quality.score);
+    if (facts && !facts.sectors.length) c -= 0.12;
+    if (facts && !facts.intents.length) c -= 0.16;
+    return Math.round(Math.max(0.05, Math.min(0.96, c)) * 100) / 100;
   }
 
   /* ---------- قراءة وتعديل نود الإعدادات (من غير ما نكسر الكود) ---------- */
@@ -674,8 +663,11 @@
     business: ['placename', 'storename', 'pharmacyname', 'restaurantname', 'companyname', 'officename', 'clinicname', 'businessname', 'brandname', 'shopname'],
     sheet_id: ['sheetid', 'spreadsheetid'],
     timezone: ['timezone'],
-    telegram: ['telegramchatid', 'telegramstaffchatid', 'tgchatid', 'ownerchatid'],
-    whatsapp: ['whatsappphonenumberid', 'whatsappphoneid'],
+    telegram: ['telegramchatid', 'telegramstaffchatid', 'tgchatid', 'ownerchatid', 'staffchatid'],
+    whatsapp: ['whatsappphonenumberid', 'whatsappphoneid', 'whatsappphone', 'waphonenumberid'],
+    whatsapp_token: ['whatsapptoken'],
+    whatsapp_url: ['whatsappurl'],
+    owner_whatsapp: ['ownerwhatsapp'],
     country: ['countrycode'],
     currency: ['currency'],
     review: ['reviewlink']
@@ -759,7 +751,7 @@
       if (fieldM && cmpM) { found = { node: n.name, how: 'cooldown على «' + fieldM[1] + '»' }; return; }
       var logRef = wf.nodes.some(function (r) {
         return r.type === 'n8n-nodes-base.googleSheets' && (!r.parameters || r.parameters.operation !== 'append') &&
-          /سجل|log|تذكير|تواصل|مراجع/i.test(r.name) && (js.indexOf("$('" + r.name + "')") !== -1 || js.indexOf("__node('" + r.name + "')") !== -1 || js.indexOf("__rows('" + r.name + "')") !== -1);
+          /سجل|log|تذكير|تواصل|مراجع/i.test(r.name) && js.indexOf("$('" + r.name + "')") !== -1;
       });
       if (logRef && /(\.has\(|\.some\(|\.includes\(|\.indexOf\(|\.filter\()/.test(js)) { found = { node: n.name, how: 'بيقرا سجل الإرسال ويفلتر عليه' }; }
     });
@@ -810,7 +802,7 @@
   function injectDedupeGuard(wf, spec, newId) {
     var trig = triggerNodes(wf)[0];
     if (!trig || !/scheduleTrigger/.test(trig.type)) return null;
-    var sends = customerSendNodes(wf);
+    var sends = customerSendNodes(wf).concat(wf.nodes.filter(function (n) { return n.type === 'n8n-nodes-base.telegram' && !/تنبيه فشل|طلب موافقة/.test(n.name); }));
     if (!sends.length) return null;
     var ev = dedupeEvidence(wf);
     if (ev.logic) return null;
@@ -859,7 +851,7 @@
         'return out;'
       ].join('\n');
       wf.nodes.push({
-        parameters: { mode: 'runOnceForAllItems', language: 'javaScript', jsCode: code2 },
+        parameters: { mode: 'runOnceForAllItems', language: 'javascript', jsCode: code2 },
         id: newId(), name: g2, type: 'n8n-nodes-base.code', typeVersion: 2,
         position: [(t2.position || [0, 0])[0] - 220, (t2.position || [0, 0])[1] - 220]
       });
@@ -926,7 +918,7 @@
     if (!preds.length) return null;
 
     wf.nodes.push({
-      parameters: { mode: 'runOnceForAllItems', language: 'javaScript', jsCode: guardCode },
+      parameters: { mode: 'runOnceForAllItems', language: 'javascript', jsCode: guardCode },
       id: newId(), name: guardName, type: 'n8n-nodes-base.code', typeVersion: 2,
       position: [(target.position || [0, 0])[0] - 220, (target.position || [0, 0])[1] - 220]
     });
@@ -939,9 +931,68 @@
     return 'منع التكرار: القالب ماكانش فيه حارس، فضفت نود «' + guardName + '» بيقرا سجل الإرسال ويمنع تكرار نفس الرقم في نفس اليوم.';
   }
 
+  function placeholderForKey(key) {
+    var g = keyGroup(key), k = String(key).toLowerCase();
+    if (g === 'sheet_id' || /sheet.*id|spreadsheet/.test(k)) return PLACEHOLDERS.sheet;
+    if (g === 'telegram' || /telegram.*chat|tg.*chat/.test(k)) return PLACEHOLDERS.telegram;
+    if (g === 'whatsapp' || /whatsapp.*phone.*id/.test(k)) return PLACEHOLDERS.whatsapp;
+    if (g === 'whatsapp_token' || /token|secret|api_?key/.test(k)) return PLACEHOLDERS.token;
+    if (g === 'whatsapp_url' || /webhook.*url|whatsapp.*url/.test(k)) return PLACEHOLDERS.url;
+    if (/template.*lang|lang.*template/.test(k)) return 'ar_EG';
+    if (/template/.test(k)) return PLACEHOLDERS.template;
+    if (g === 'business') return PLACEHOLDERS.business;
+    if (g === 'review') return PLACEHOLDERS.review;
+    return null;
+  }
+  function looksLikeRealId(v) {
+    var t = String(v || '').trim();
+    return /^1[A-Za-z0-9_]{35,}$/.test(t) || /^[A-Za-z0-9_-]{35,}$/.test(t) || /^(sk-|AIza|Bearer\s|bot\d+:)/.test(t) || t === '123456789' || /^2010{8}$/.test(t);
+  }
+  function sanitizeWorkflow(wf) {
+    delete wf.versionId; delete wf.id; wf.pinData = {}; wf.active = false;
+    wf.nodes.forEach(function (n) {
+      delete n.credentials;
+      var params = n.parameters || {};
+      if (n.type === 'n8n-nodes-base.googleSheets') {
+        var docVal = params.documentId && typeof params.documentId === 'object' ? params.documentId.value : params.documentId;
+        if (!docVal || String(docVal).indexOf('={{') !== 0) params.documentId = { __rl: true, mode: 'id', value: PLACEHOLDERS.sheet };
+      }
+      ['phoneNumberId','chatId'].forEach(function (k) {
+        if (typeof params[k] === 'string' && params[k].indexOf('={{') !== 0 && params[k].trim()) params[k] = k === 'chatId' ? PLACEHOLDERS.telegram : PLACEHOLDERS.whatsapp;
+      });
+      if (typeof params.jsCode === 'string' && n.name && n.name.indexOf('عدّلي') !== -1) {
+        var model = parseConfig(params.jsCode), edits = [];
+        model.entries.forEach(function (e) {
+          var ph = placeholderForKey(e.key);
+          if (!ph) return;
+          var raw = String(e.raw || '').trim().replace(/^['"]|['"]$/g, '');
+          if (raw !== ph) edits.push({ key: e.key, value: ph });
+        });
+        if (edits.length) params.jsCode = applyConfigEdits(params.jsCode, edits).js;
+      }
+      // أي سر واضح في نصوص النود يتشال قبل ما يطلع في patch أو ملف
+      (function walk(o) {
+        Object.keys(o || {}).forEach(function (k) {
+          var v = o[k];
+          if (typeof v === 'string') {
+            if (/Bearer\s+[A-Za-z0-9_.-]{16,}/.test(v)) o[k] = v.replace(/Bearer\s+[A-Za-z0-9_.-]+/g, 'Bearer ' + PLACEHOLDERS.token);
+            else if (/^(sk-|AIza)[A-Za-z0-9_-]{16,}$/.test(v.trim())) o[k] = PLACEHOLDERS.token;
+            else if (/^1[A-Za-z0-9_]{35,}$/.test(v.trim())) o[k] = PLACEHOLDERS.sheet;
+          } else if (v && typeof v === 'object') walk(v);
+        });
+      })(params);
+    });
+    return wf;
+  }
+  function redactPatchValue(v) {
+    var t = String(v == null ? '' : v);
+    if (looksLikeRealId(t.replace(/^['"]|['"]$/g, '')) || /Bearer\s|sk-|AIza/.test(t)) return '[قيمة قديمة اتشالت للأمان]';
+    return t;
+  }
+
   function compose(template, spec, opts) {
     opts = opts || {};
-    var wf = deepClone(template.workflow);
+    var wf = sanitizeWorkflow(deepClone(template.workflow));
     var patches = [], notes = [], warnings = [];
     var cfgNode = findConfigNode(wf);
     var newId = idFactory(wf);
@@ -998,6 +1049,9 @@
         if (g === 'timezone') edits.push({ key: e.key, value: spec.settings.timezone });
         if (g === 'telegram') edits.push({ key: e.key, value: spec.settings.telegram_chat_id });
         if (g === 'whatsapp') edits.push({ key: e.key, value: spec.settings.whatsapp_phone_number_id });
+        if (g === 'whatsapp_token') edits.push({ key: e.key, value: PLACEHOLDERS.token });
+        if (g === 'whatsapp_url') edits.push({ key: e.key, value: PLACEHOLDERS.url });
+        if (g === 'owner_whatsapp') edits.push({ key: e.key, value: 'PUT_YOUR_OWNER_WHATSAPP_NUMBER_HERE' });
         if (g === 'country') edits.push({ key: e.key, value: '20' });
         if (g === 'review') edits.push({ key: e.key, value: PLACEHOLDERS.review });
       });
@@ -1013,16 +1067,7 @@
       }
       var res = applyConfigEdits(js, edits);
       cfgNode.parameters.jsCode = res.js;
-      // تنظيف: فاصلة ناقصة قبل مفتاح جديد بتكسر الجافاسكريبت (عيب قديم في قالبين)
-      cfgNode.parameters.jsCode = cfgNode.parameters.jsCode.replace(/(['"0-9])\s*\n(\s*[A-Za-z_][A-Za-z0-9_]*\s*:)/g, '$1,\n$2');
-      // حماية: لو تعديل الإعدادات كسر الجافاسكريبت (فاصلة ناقصة)، نصلّحها قبل ما الملف يتسلّم
-      try {
-        new Function('return (async function(){' + cfgNode.parameters.jsCode + '})');
-      } catch (e) {
-        var fixedJs = cfgNode.parameters.jsCode.replace(/(['"0-9])\s*\n(\s*[A-Za-z_][A-Za-z0-9_]*\s*:)/g, '$1,\n$2');
-        try { new Function('return (async function(){' + fixedJs + '})'); cfgNode.parameters.jsCode = fixedJs; warnings.push('اتصلحت فاصلة ناقصة في نود الإعدادات.'); } catch (e2) { warnings.push('نود الإعدادات فيه مشكلة صياغة: ' + e2.message); }
-      }
-      res.applied.forEach(function (a) { patches.push({ where: '⚙️ عدّلي هنا', key: a.key, from: a.from, to: a.to }); });
+      res.applied.forEach(function (a) { patches.push({ where: '⚙️ عدّلي هنا', key: a.key, from: redactPatchValue(a.from), to: redactPatchValue(a.to) }); });
     } else {
       warnings.push('مفيش نود إعدادات في القالب · الإعدادات هتتظبط يدوي.');
     }
@@ -1039,8 +1084,6 @@
       var before = JSON.stringify(trigs[0].parameters.rule);
       trigs[0].parameters.rule = rule;
       patches.push({ where: trigs[0].name, key: 'rule', from: before, to: JSON.stringify(rule) });
-      var wantName = spec.trigger.every === 'hour' ? '⏰ كل ساعة' : (spec.trigger.every === 'week' ? '⏰ كل أسبوع' : ('⏰ كل يوم ' + ar(h) + ':' + (mi < 10 ? '٠' : '') + ar(mi)));
-      renameNode(wf, trigs[0].name, wantName);
     }
 
     if (spec.channel === 'owner_only') {
@@ -1060,6 +1103,13 @@
       }
     }
 
+    if (spec.channel === 'owner_only') {
+      wf.name = String(wf.name || '').replace(/واتساب/g, 'تنبيه المالك').replace(/WhatsApp/gi, 'تنبيه المالك');
+      wf.nodes.forEach(function (n) {
+        if (n.type === 'n8n-nodes-base.stickyNote' && n.parameters) n.parameters.content = String(n.parameters.content || '').replace(/واتساب/g, 'تنبيه المالك').replace(/WhatsApp/gi, 'تنبيه المالك');
+        if (n.parameters && n.parameters.jsCode) n.parameters.jsCode = String(n.parameters.jsCode).replace(/PUT_YOUR_WHATSAPP[^'"\s]*/g, 'PUT_YOUR_TELEGRAM_CHAT_ID_HERE').replace(/PUT_WHATSAPP[^'"\s]*/g, 'PUT_YOUR_TELEGRAM_CHAT_ID_HERE');
+      });
+    }
     if (spec.needs_human_approval) {
       var csends = customerSendNodes(wf);
       if (csends.length) {
@@ -1075,23 +1125,16 @@
         var pos = target.position || [0, 0];
         wf.nodes.push({
           parameters: {
-            method: 'POST',
-            url: 'https://api.telegram.org/BOT<YOUR_BOT_TOKEN>/sendMessage',
-            sendBody: true, specifyBody: 'keypair',
-            bodyParameters: { parameters: [
-              { name: 'chat_id', value: chatExpr },
-              { name: 'text', value: '=✋ رسالة جاهزة للإرسال في ورك فلو «' + wf.name + '».\nلو موافق افتح اللينك ده وهيكمل لوحده:\n{{ $execution.resumeUrl }}' }
-            ] },
-            options: {}
+            resource: 'message', operation: 'sendMessage', chatId: chatExpr,
+            text: '=✋ رسالة جاهزة للإرسال في ورك فلو «' + wf.name + '».\nلو موافق افتح اللينك ده وهيكمل لوحده:\n{{ $execution.resumeUrl }}',
+            additionalFields: { appendAttribution: false }
           },
-          id: newId(), name: askName, type: 'n8n-nodes-base.httpRequest', typeVersion: 4.3,
-          disabled: false,
-          notes: 'الإرسال على تيليجرام من غير Credential: بدّلي <YOUR_BOT_ID>:<YOUR_BOT_TOKEN> بتوكن البوت، وشيلي التعطيل.',
+          id: newId(), name: askName, type: 'n8n-nodes-base.telegram', typeVersion: 1.2,
           position: [pos[0] - 460, pos[1] - 200]
         });
         wf.nodes.push({
           parameters: { resume: 'webhook', options: {} },
-          id: newId(), name: waitName, type: 'n8n-nodes-base.wait', typeVersion: 1.1,
+          id: newId(), name: waitName, type: 'n8n-nodes-base.wait', typeVersion: 1.2,
           position: [pos[0] - 240, pos[1] - 200]
         });
         preds.forEach(function (p) {
@@ -1111,23 +1154,16 @@
     var guardNote = injectDedupeGuard(wf, spec, newId);
     if (guardNote) { notes.push(guardNote); patches.push({ where: 'منع التكرار', key: 'guard', from: '(مفيش)', to: 'نود 🚫 منع التكرار' }); }
 
-    var mainSends = customerSendNodes(wf);
+    var mainSends = customerSendNodes(wf).concat(wf.nodes.filter(function (n) { return n.type === 'n8n-nodes-base.telegram' && !/تنبيه فشل|طلب موافقة/.test(n.name); }));
     var alertName = '⚠️ تنبيه فشل الإرسال';
     if (mainSends.length) {
       wf.nodes.push({
         parameters: {
-          method: 'POST',
-          url: 'https://api.telegram.org/BOT<YOUR_BOT_TOKEN>/sendMessage',
-          sendBody: true, specifyBody: 'keypair',
-          bodyParameters: { parameters: [
-            { name: 'chat_id', value: ownerChatExpression(wf) },
-            { name: 'text', value: '=⚠️ ورك فلو «' + wf.name + '»: فشل إرسال رسالة.\nالسبب: {{ $json.error || $json.message || "غير معروف" }}' }
-          ] },
-          options: {}
+          resource: 'message', operation: 'sendMessage', chatId: ownerChatExpression(wf),
+          text: '=⚠️ ورك فلو «' + wf.name + '»: فشل إرسال رسالة.\nالسبب: {{ $json.error || $json.message || "غير معروف" }}',
+          additionalFields: { appendAttribution: false }
         },
-        id: newId(), name: alertName, type: 'n8n-nodes-base.httpRequest', typeVersion: 4.3,
-        disabled: false,
-        notes: 'تنبيه الفشل على تيليجرام من غير Credential: بدّلي <YOUR_BOT_ID>:<YOUR_BOT_TOKEN> بالتوكن وشيلي التعطيل.',
+        id: newId(), name: alertName, type: 'n8n-nodes-base.telegram', typeVersion: 1.2,
         position: [(mainSends[0].position || [0, 0])[0], (mainSends[0].position || [0, 0])[1] + 240]
       });
       mainSends.forEach(function (s) {
@@ -1158,7 +1194,7 @@
 
     var setupItems = annotateSetup(wf, spec, newId);
     if (setupItems.length) {
-      notes.push('قايمة الإعداد: ' + ar(setupItems.length) + ' خطوة · النودز اللي محتاجة ربط متوقفة لحد ما تتربط، وفي ستيكي نوت جوه الورك فلو فيه نفس الخطوات.');
+      notes.push('قايمة الإعداد: ' + setupItems.length + ' خطوة · النودز اللي محتاجة ربط متوقفة (Disabled) لحد ما تتربط، وفي ستيكي نوت جوه الورك فلو فيه نفس الخطوات.');
     }
 
     return { workflow: wf, patches: patches, notes: notes, warnings: warnings, setup: setupItems };
@@ -1169,19 +1205,19 @@
   var SETUP_HINT = {
     sheetId: 'آيدي الشيت: من لينك الشيت اللي بين /d/ و /edit',
     spreadsheetId: 'آيدي الشيت: من لينك الشيت اللي بين /d/ و /edit',
-    telegramChatId: 'رقم محادثتك مع البوت على تيليجرام: كلمي البوت /start، وبعدين هاتي رقم المحادثة (chat id) وحطيه هنا',
+    telegramChatId: 'آيدي شاتك على تيليجرام: كلمي البوت /start وبعدين افتحي api.telegram.org/bot<التوكن>/getUpdates وخدي chat.id',
     whatsappPhoneNumberId: 'Phone number ID من Meta for Developers ← WhatsApp ← API Setup',
     reviewLink: 'لينك التقييم (Google Review أو غيره)',
-    placeName: 'اسم المكان زي ما هيظهر في الرسايل'
+    placeName: 'اسم المكان زي ما هيظهر في الرسايل', sheet_id: 'آيدي الشيت: من لينك الشيت اللي بين /d/ و /edit', telegram_chat_id: 'آيدي شات تيليجرام من getUpdates بعد /start', whatsapp_phone_number_id: 'Phone Number ID من Meta for Developers ← WhatsApp ← API Setup'
   };
 
   var CRED_RULES = [
     { title: 'شيت جوجل', cred: 'Google Sheets OAuth2',
       test: function (n) { return n.type === 'n8n-nodes-base.googleSheets'; },
-      how: 'افتحي النود ← تبويب الحساب ← اربطي حساب جوجل اللي فيه الشيت. مرة واحدة بس، وبعدها كل الورك فلوز بتشوفها.' },
+      how: 'افتحي النود ← Credential ← اربطي حساب جوجل اللي فيه الشيت. مرة واحدة بس، وبعدها كل الورك فلوز بتشوفها.' },
     { title: 'بوت تيليجرام', cred: 'Telegram API',
       test: function (n) { return n.type === 'n8n-nodes-base.telegram'; },
-      how: 'كلمي @BotFather ← /newbot ← خدي التوكن ← حطيه مكان التوكن في نود الإرسال (طلب ويب لتيليجرام، من غير أي مفتاح إضافي) ← شيل التعطيل عن النود. ورقم محادثتك اكتبيه في «⚙️ عدّلي هنا».' },
+      how: 'كلمي @BotFather ← /newbot ← خدي التوكن ← حطيه في Credential من نوع Telegram. وآيدي شاتك اكتبيه في «⚙️ عدّلي هنا».' },
     { title: 'واتساب بيزنس', cred: 'WhatsApp Business Cloud',
       test: function (n) { return n.type === 'n8n-nodes-base.whatsApp' || n.type === 'n8n-nodes-base.whatsAppTrigger'; },
       how: 'Meta for Developers ← WhatsApp ← خدي Phone number ID والتوكن ← حطيهم في Credential، والرقم في «⚙️ عدّلي هنا».' },
@@ -1191,7 +1227,7 @@
     { title: 'سلاك', cred: 'Slack API',
       test: function (n) { return n.type === 'n8n-nodes-base.slack'; },
       how: 'افتحي النود ← اربطي حساب سلاك في Credential من نوع Slack.' },
-    { title: 'طلب ويب محمي', cred: 'مفتاح في هيدر الطلب',
+    { title: 'طلب HTTP محمي', cred: 'HTTP Header/Query Auth',
       test: function (n) { return n.type === 'n8n-nodes-base.httpRequest' && n.parameters && n.parameters.authentication && n.parameters.authentication !== 'none'; },
       how: 'المفتاح بيتحط في Credential من نوع Header Auth أو Query Auth، مش جوه الورك فلو.' }
   ];
@@ -1208,55 +1244,126 @@
     return n + ' خطوة';
   }
 
-  function setupSteps(wf) {
-    var out = [], seenCred = {};
+  function setupSteps(wf, spec) {
+    var out = [], seen = {};
+    function add(title, where, what) {
+      var key = title + '|' + where + '|' + what;
+      if (seen[key]) return; seen[key] = 1;
+      out.push({ title: title, where: where, what: what });
+    }
+    var cfgNode = findConfigNode(wf), cfg = null;
+    if (cfgNode) { try { cfg = evalConfig(cfgNode.parameters.jsCode); } catch (e) {} }
+    var sheetNodes = wf.nodes.filter(function (n) { return n.type === 'n8n-nodes-base.googleSheets'; });
+    var telegramNodes = wf.nodes.filter(function (n) { return n.type === 'n8n-nodes-base.telegram'; });
+    var waNodes = wf.nodes.filter(function (n) { return n.type === 'n8n-nodes-base.whatsApp' || n.type === 'n8n-nodes-base.whatsAppTrigger'; });
+    if (!waNodes.length && customerSendNodes(wf).length) waNodes = customerSendNodes(wf);
+    var sendNames = customerSendNodes(wf).concat(telegramNodes).map(function (n) { return displayName(n.name); });
+    var trigger = triggerNodes(wf)[0];
+
+    add('١) الاستيراد على n8n', 'n8n ← Workflows',
+      'نزّل ملف JSON من التطبيق. في n8n افتح Workflows ← زرار … أو Create workflow ← Import from File ← اختار نفس الملف ← Save. سيبه مش مفعّل، وما تشغّلش أي نود إرسال دلوقتي؛ نودات الربط والإرسال متوقفة (Disabled) لحد ما تكمّل الخطوات اللي تحت وتجرّب برقمك.');
+
+    if (spec && spec.data_source && spec.data_source !== 'google_sheets') {
+      add('جهّز مصدر البيانات في شيت جوجل', 'قبل الربط',
+        spec.data_source_note + ' القالب بيشتغل على شيت جوجل، مش على الورق أو واتساب لوحده. انقل البيانات للشيت الأول وما تحطش بيانات عملاء حقيقية قبل تجربة الصف الوهمي.');
+    }
+    if (sheetNodes.length) {
+      var tabs = [];
+      sheetNodes.forEach(function (n) {
+        var tab = resolveSheetName(n, cfg);
+        if (tab && tabs.indexOf(tab) === -1) tabs.push(tab);
+      });
+      var cols = collectColumns(wf, cfg);
+      add('٢) هيكل شيت جوجل', 'Google Sheets',
+        'اعمل شيت جديد أو استخدم شيت الشغل، واعمل التابات دي بنفس الاسم بالحرف: ' + (tabs.length ? tabs.join('، ') : 'حسب نودات الشيت في الورك فلو') + '. حط أسماء الأعمدة في أول صف (العناوين) من غير صفوف فاضية قبلها، وراجع الأعمدة اللي القالب بيقراها: ' + cols.join('، ') + '. أرقام الموبايل اكتبها بصيغة واضحة بكود الدولة لو القالب بيبعت واتساب، والتواريخ بصيغة ثابتة في كل الصفوف. تاب السجل/سجل الإرسال ما تمسحوش وما تغيّرش اسمه، لأنه بيمنع تكرار نفس الرسالة.');
+      add('ربط حساب شيت جوجل', 'نودات: ' + sheetNodes.map(function (n) { return '«' + displayName(n.name) + '»'; }).join('، '),
+        'افتح أول نود شيت ← Credential ← Create/اختر Google Sheets OAuth2 ← سجّل دخول حساب جوجل اللي يملك الشيت أو له صلاحية تعديل ← اختار نفس Credential في باقي نودات الشيت. بعدها اختار الشيت والتاب في كل نود وراجع إن أسماء الأعمدة ظاهرة. ما تبعتش كلمة سر جوجل لحد، والربط بيتحفظ في Credentials بتاعة n8n بس.');
+    }
+    if (telegramNodes.length) {
+      add('ربط بوت تيليجرام', 'نودات: ' + telegramNodes.map(function (n) { return '«' + displayName(n.name) + '»'; }).join('، '),
+        'كلم @BotFather على تيليجرام ← /newbot ← اختار اسم ويوزر للبوت. التوكن اللي يطلع حطه فقط في n8n: Credentials ← Add credential ← Telegram API ← Access Token. ممنوع تكتب توكن البوت جوه الورك فلو أو ملف JSON أو الشيت أو الشات. بعدها افتح البوت وابعت /start، وهات chat.id من getUpdates أو من تجربة نود تيليجرام، واكتب رقم الشات بس مكان ' + PLACEHOLDERS.telegram + ' لو ظهر. اختار نفس Telegram Credential في كل نودات تيليجرام.');
+    }
+    if (waNodes.length) {
+      add('ربط واتساب بيزنس الرسمي', 'Meta for Developers ← WhatsApp',
+        'من Meta for Developers افتح التطبيق ← WhatsApp ← API Setup. رقم تعريف الرقم (Phone Number ID) يتحط مكان ' + PLACEHOLDERS.whatsapp + ' لو ظهر، واسم القالب المعتمد مكان ' + PLACEHOLDERS.template + ' لو ظهر. توكن واتساب يتحط فقط في Credential من نوع WhatsApp Business Cloud داخل n8n، وممنوع يتحط في الورك فلو أو الشيت. بره نافذة ٢٤ ساعة لازم قالب معتمد من Meta بنفس اللغة وترتيب المتغيرات. ما تستخدمش أدوات أو أرقام واتساب غير رسمية.');
+    }
     wf.nodes.forEach(function (n) {
       var r = credRuleFor(n);
-      if (!r || seenCred[r.title]) return;
-      seenCred[r.title] = 1;
-      out.push({ title: 'ربط ' + r.title, where: 'نود «' + displayName(n.name) + '»', what: r.how });
+      if (!r || /شيت جوجل|بوت تيليجرام|واتساب بيزنس/.test(r.title)) return;
+      add('ربط ' + r.title, 'نود «' + displayName(n.name) + '»', r.how + ' السر أو المفتاح يتحط في Credential داخل n8n بس، وممنوع يتحط جوه الورك فلو.');
     });
-    var cfgNode = findConfigNode(wf);
-    if (cfgNode) {
-      var cfg = null;
-      try { cfg = evalConfig(cfgNode.parameters.jsCode); } catch (e) { cfg = null; }
-      var flat = [];
-      (function walk(o, p) {
-        Object.keys(o || {}).forEach(function (k) {
-          var v = o[k], path = p ? p + '.' + k : k;
-          if (v && typeof v === 'object' && !Array.isArray(v)) walk(v, path);
-          else flat.push([path, v]);
-        });
-      })(cfg, '');
-      flat.forEach(function (pair) {
-        var key = pair[0], v = pair[1];
-        if (typeof v !== 'string') return;
-        if (!/PUT_|هنا|حطي/.test(v)) return;
-        var short = key.split('.').pop();
-        out.push({
-          title: 'قيمة مطلوبة: ' + short,
-          where: 'نود «' + displayName(cfgNode.name) + '» ← ' + key,
-          what: (SETUP_HINT[short] ? SETUP_HINT[short] + ' — ' : '') + 'بدّلي «' + v + '» بالقيمة الحقيقية'
-        });
+
+    var flat = [];
+    (function walk(o, path) {
+      Object.keys(o || {}).forEach(function (k) {
+        var v = o[k], pth = path ? path + '.' + k : k;
+        if (v && typeof v === 'object' && !Array.isArray(v)) walk(v, pth); else flat.push([pth, v]);
       });
+    })(cfg, '');
+    flat.forEach(function (pair) {
+      var key = pair[0], v = pair[1], short = key.split('.').pop();
+      if (typeof v !== 'string') return;
+      var isPlaceholder = /^PUT_YOUR_|^PUT_/.test(v) || /حطي|حُطّي|هنا/.test(v) || v === '' || looksLikeRealId(v);
+      if (!isPlaceholder) return;
+      if (spec && spec.channel === 'owner_only' && /whatsapp|wa_|waTemplate|template_24|template_3/i.test(short)) return;
+      var exact = /^PUT_/.test(v) ? v : '';
+      var hint = SETUP_HINT[short] || '';
+      if (/sheet/i.test(short) && !/tab/i.test(short)) hint = 'آيدي الشيت من اللينك: الجزء اللي بين /d/ و /edit، مش لينك الشيت كله.';
+      if (/telegram|tg_chat|chat_id/i.test(short)) hint = 'رقم شات تيليجرام بس. توكن البوت ممنوع هنا ويتحط في Telegram Credential فقط.';
+      if (/whatsapp.*phone|wa_phone/i.test(short)) hint = 'Phone Number ID من Meta for Developers ← WhatsApp ← API Setup.';
+      if (/template/i.test(short)) hint = 'اسم قالب واتساب المعتمد من Meta، وراجع لغته ومتغيراته بنفس الترتيب.';
+      if (/token|secret|api_?key|google_api_key/i.test(short)) hint = 'ممنوع تكتب التوكن أو المفتاح هنا أو في أي نود. اعمل Credential في n8n وحط السر هناك، وسيب نود الإرسال متوقف لحد ما الربط الرسمي يبقى جاهز.';
+      if (/whatsappurl|webhook.*url/i.test(short)) hint = 'ما تحطش رابط خدمة واتساب غير رسمية. استخدم ربط Meta الرسمي وCredential، وسيب النود متوقف لو مش متأكد.';
+      if (/owner.*whatsapp/i.test(short)) hint = 'رقم واتساب المالك بكود الدولة من غير + أو مسافات، للتجربة استخدم رقمك.';
+      if (/place|business|clinic|pharmacy|store|shop|company|office|restaurant/i.test(short)) hint = 'اسم المكان زي ما هيظهر للعميل في الرسالة.';
+      if (/review/i.test(short)) hint = 'لينك التقييم الرسمي للمكان.';
+      var friendly = /place|business|clinic|pharmacy|store|shop|company|office|restaurant/i.test(short) ? 'اسم المكان' : /sheet/i.test(short) ? 'آيدي شيت جوجل' : /telegram|tg_chat|chat_id/i.test(short) ? 'آيدي شات تيليجرام' : /whatsapp.*phone|wa_phone/i.test(short) ? 'رقم تعريف واتساب (Phone Number ID)' : /template/i.test(short) ? 'اسم قالب واتساب المعتمد' : /token|secret|api_?key|google_api_key/i.test(short) ? 'سر في Credential بس' : /owner.*whatsapp/i.test(short) ? 'رقم واتساب المالك' : /whatsappurl|webhook.*url/i.test(short) ? 'رابط الربط الرسمي' : /review/i.test(short) ? 'لينك التقييم' : short;
+      add('٣) قيمة مطلوبة: ' + friendly + (exact ? ' — ' + exact : ''), 'نود «' + displayName(cfgNode.name) + '» ← ' + key,
+        (hint ? hint + ' ' : '') + (exact ? 'دوّر على النص بالحرف «' + exact + '» وبدّله بالقيمة الصح، وما تغيّرش اسم المفتاح «' + key + '».' : 'اكتب القيمة الصح في المفتاح «' + key + '» من غير ما تغيّر اسمه.'));
+    });
+    walkStrings(wf, function (str, path) {
+      var ms = String(str).match(/PUT_YOUR_[A-Z0-9_]+|PUT_[A-Z0-9_]+_HERE/g) || [];
+      ms.forEach(function (ph) {
+        if (flat.some(function (pair) { return pair[1] === ph; })) return;
+        if (/الإعداد|ربط:/.test(path)) return;
+        if (spec && spec.channel === 'owner_only' && /WHATSAPP/.test(ph)) return;
+        var note = /TOKEN/.test(ph) ? 'ممنوع تبدّله بتوكن حقيقي جوه الورك فلو؛ التوكن يتحط في Credential داخل n8n بس، وسيب نود الإرسال متوقف لحد الربط الرسمي.' : 'دوّر على النص بالحرف وبدّله بالقيمة الصح قبل التفعيل.';
+        add('٣) قيمة مطلوبة: ' + ph, 'في الورك فلو', note);
+      });
+    });
+
+    add('٤) تعديل الإعدادات', cfgNode ? 'نود «' + displayName(cfgNode.name) + '» وإعدادات الورك فلو' : 'إعدادات الورك فلو',
+      'راجع اسم المكان، المنطقة الزمنية Africa/Cairo، ميعاد التشغيل، قبل المعاد بكام ساعة، شروط التوقف، والحد الأقصى للرسايل في المرة الواحدة لو موجود. ما تغيّرش أسماء المفاتيح أو التابات أو الأعمدة من طرف واحد. احفظ (Save) بعد كل تعديل، وسيب الورك فلو مش مفعّل لحد نهاية التجربة.');
+    if (wf.nodes.some(function (n) { return /طلب موافقة|انتظار الموافقة/.test(n.name); })) {
+      add('قناة الموافقة البشرية', 'تيليجرام المالك',
+        'طلب الموافقة بيوصلك على تيليجرام قبل إرسال واتساب. راجع نص الرسالة والرقم، وافتح لينك الموافقة بس لو صح. لو ما وافقتش، الإرسال يقف عند الانتظار.');
     }
+    add('٥) التجربة برقمك وصف وهمي', 'الشيت + n8n ← Execute workflow',
+      'اعمل صف تجربة واحد باسم «تجربة مروة» ورقمك الشخصي وتاريخ يخليه مستحق حسب قاعدة القالب، وسيب نودات الإرسال متوقفة (Disabled) في أول تشغيل. شغّل Execute workflow يدويًا وراجع النودات: النتيجة الصح إن الصف التجريبي بس يختار، ونص الرسالة والرقم يظهروا صح، وما يتبعتش لعميل حقيقي. بعدها فعّل نود إرسال واحد فقط للتجربة على رقمك، شغّل تاني، وتأكد إن الرسالة وصلتك واتسجلت في تاب السجل. شغّل مرة كمان من غير تغيير: النتيجة الصح ما توصلكش نفس الرسالة تاني بسبب منع التكرار. امسح أو علّم صف التجربة بعد ما تخلص، وما تمسحش سجل الإرسال.');
+    var triggerText = !trigger ? 'راجع التريجر قبل التفعيل.' :
+      trigger.type === 'n8n-nodes-base.scheduleTrigger' ? 'ده ورك فلو مجدول: بعد نجاح التجربة فعّله من مفتاح Active/Publish حسب نسخة n8n، وهيشتغل لوحده في الميعاد. Execute workflow للتجربة اليدوية بس ومش بديل عن التفعيل.' :
+      /webhook|formTrigger/i.test(trigger.type) ? 'ده ورك فلو حدث/فورم: بعد نجاح التجربة احفظ وفعّله من Active/Publish حسب نسخة n8n، واستخدم رابط الإنتاج (Production URL) مش رابط الاختبار (Test URL) في الشغل الحقيقي.' :
+      'بعد نجاح التجربة احفظ وفعّله من Active/Publish حسب نسخة n8n لو التريجر محتاج تفعيل، ولو التشغيل يدوي شغّله بـExecute workflow عند الحاجة.';
+    add('٦) التفعيل أو التشغيل اليدوي', 'n8n ← أعلى الورك فلو', triggerText + ' قبل التفعيل اتأكد إن مفيش أي PUT_ باقي إلا قيمة سر مقصود تفضل بره الورك فلو في Credential، وإن نودات الإرسال مفعّلة بعد التجربة بس.');
+    add('٧) الاستخدام اليومي والأخطاء', 'الشيت + n8n ← Executions',
+      'حدّث الشيت أول بأول: الاسم والرقم والتاريخ والحالة، وعلّم الملغي/اللي حضر/اللي دفع حسب أعمدة القالب عشان ما توصلهوش رسالة غلط. كل يوم بص بسرعة على Executions: الأخضر نجح، والأحمر افتحه وشوف أول نود وقف والسبب، وصلّح الشيت أو الربط قبل إعادة التشغيل. تنبيه تيليجرام معناه إرسال فشل أو محتاج مراجعة. ما تمسحش تاب السجل لأنه ذاكرة منع التكرار؛ لو عايز تبعت لنفس الشخص تاني غيّر التاريخ/الحالة حسب قاعدة القالب أو امسح سطر السجل المقصود بس. لو حصل إرسال غلط وقّف الورك فلو فورًا من Active/Publish، صلّح السبب، وجرّب برقمك قبل ما تفعّله تاني.');
     return out;
   }
 
   function annotateSetup(wf, spec, newId) {
-    var items = setupSteps(wf);
+    var items = setupSteps(wf, spec);
     var doneCred = {};
     var nodes = wf.nodes.slice();
     nodes.forEach(function (n) {
       var r = credRuleFor(n);
       if (!r) return;
-      n.disabled = true; // متوقف لحد ما الحساب يتربط — وبعدها المستخدمة بتشيل علامة الوقف
+      n.disabled = true;
       if (doneCred[r.title]) return;
       doneCred[r.title] = 1;
       var pos = n.position || [0, 0];
       wf.nodes.push({
         parameters: {
-          content: '🔑 محتاج ربط: ' + r.title + '\n' + r.how + '\n\nالنود «' + displayName(n.name) + '» متوقف لحد ما تربطي الحساب. الورك فلو شغال من غيره ببيانات تجربة، وبعد الربط شيل علامة الوقف من على النود.',
+          content: '🔑 محتاج ربط: ' + r.title + '\n' + r.how + '\n\nالنود «' + displayName(n.name) + '» متوقف دلوقتي (Disabled) لحد ما تربطي الحساب. بعد الربط شيل علامة الوقف من على النود.',
           height: 220, width: 380, color: 5
         },
         id: newId(), name: '🔑 ربط: ' + r.title,
@@ -1265,14 +1372,14 @@
       });
     });
     if (items.length) {
-      var lines = ['⚙️ الإعداد قبل أول تشغيل · ' + arSteps(items.length)];
+      var lines = ['⚙️ طريقة التركيب والاستخدام · ' + arSteps(items.length)];
       items.forEach(function (it, i) {
         lines.push((i + 1) + ') ' + it.title + ' ← ' + it.where);
         lines.push('   ' + it.what);
       });
       wf.nodes.push({
-        parameters: { content: lines.join('\n'), height: 80 + items.length * 90, width: 470, color: 4 },
-        id: newId(), name: '⚙️ الإعداد · ' + arSteps(items.length),
+        parameters: { content: lines.join('\n'), height: 120 + items.length * 150, width: 470, color: 4 },
+        id: newId(), name: '⚙️ التركيب والاستخدام · ' + arSteps(items.length),
         type: 'n8n-nodes-base.stickyNote', typeVersion: 1,
         position: [-620, -300]
       });
@@ -1330,7 +1437,7 @@
     }
 
     // 1) JSON سليم
-    var c1 = { id: 'json_valid', name: 'ملف n8n سليم وبيفتح', status: 'pass', detail: '' };
+    var c1 = { id: 'json_valid', name: 'الملف JSON سليم وبيفتح', status: 'pass', detail: '' };
     try {
       var round = JSON.parse(JSON.stringify(wf));
       if (!Array.isArray(round.nodes) || !round.nodes.length) throw new Error('مفيش نودز');
@@ -1344,7 +1451,7 @@
           if (!t || typeof t !== 'object' || !t.name) throw new Error('tags لازم تكون [{"name":"..."}] — المستورد بيرفض النص الخام');
         });
       }
-      c1.detail = ar(round.nodes.length) + ' نود، و' + ar(Object.keys(round.connections).length) + ' وصلة، و' + (ar((round.tags || []).length) + ' وسم');
+      c1.detail = round.nodes.length + ' نود، ' + Object.keys(round.connections).length + ' وصلة، tags: ' + (round.tags || []).length + ' وسم';
     } catch (e) { c1.status = 'fail'; c1.detail = e.message; }
     checks.push(c1);
 
@@ -1357,7 +1464,7 @@
       else if (ok.indexOf(n.typeVersion) === -1) bad.push(n.name + ' (نسخة ' + n.typeVersion + ')');
     });
     if (bad.length) { c2.status = 'fail'; c2.detail = 'نودز مش مسموحة: ' + bad.join('، '); }
-    else c2.detail = ar(wf.nodes.length) + ' نود كلهم من القائمة المسموحة';
+    else c2.detail = wf.nodes.length + ' نود كلهم من القائمة المسموحة';
     checks.push(c2);
 
     // 3) مراجع سليمة
@@ -1385,14 +1492,23 @@
     });
     c3.missing = missingKeys;
     if (problems.length) { c3.status = 'fail'; c3.detail = problems.slice(0, 5).join(' | '); }
-    else c3.detail = ar(refs.length) + ' تعبير، كلهم بيروحوا لنودز وحقول موجودة';
+    else c3.detail = refs.length + ' تعبير، كلهم بيروحوا لنودز وحقول موجودة';
     checks.push(c3);
 
     // 4) تريجر واحد
-    var c4 = { id: 'single_trigger', name: 'مشغّل واحد بس', status: 'pass', detail: '' };
+    var c4 = { id: 'single_trigger', name: 'تريجر واحد بس', status: 'pass', detail: '' };
     var trigs = triggerNodes(wf);
     if (trigs.length !== 1) { c4.status = 'fail'; c4.detail = 'عدد التريجرز: ' + trigs.length + ' (' + trigs.map(function (t) { return t.name; }).join('، ') + ')'; }
-    else c4.detail = displayName(trigs[0].name) + ' · ' + TRIGGER_LABEL[trigs[0].type.split('.')[1]] || trigs[0].type.split('.')[1];
+    else {
+      var tr = trigs[0], actual = tr.type.split('.')[1];
+      if (tr.type === 'n8n-nodes-base.scheduleTrigger') {
+        var it4 = ((tr.parameters.rule || {}).interval || [])[0] || {};
+        actual = it4.field === 'hours' ? 'كل ساعة' : it4.field === 'weeks' ? 'أسبوعي ' + (it4.triggerAtHour != null ? it4.triggerAtHour : 9) + ':00' : 'يومي ' + (it4.triggerAtHour != null ? it4.triggerAtHour : 9) + ':' + String(it4.triggerAtMinute || 0).padStart(2, '0');
+        var expectedEvery = spec.trigger.every === 'hour' ? 'hours' : spec.trigger.every === 'week' ? 'weeks' : 'days';
+        if (spec.trigger.type !== 'schedule' || it4.field !== expectedEvery) { c4.status = 'fail'; }
+      } else if (spec.trigger.type !== 'event') c4.status = 'fail';
+      c4.detail = displayName(tr.name) + ' · الفعلي: ' + actual + ' · المطلوب: ' + (spec.trigger.type === 'event' ? 'عند حدث' : spec.trigger.every + ' ' + spec.trigger.at);
+    }
     checks.push(c4);
 
     // 5) منع التكرار
@@ -1400,8 +1516,9 @@
     var sends = customerSendNodes(wf);
     var trig5 = triggerNodes(wf)[0];
     var isEvent = trig5 && /formTrigger|webhook|whatsAppTrigger/.test(trig5.type);
-    if (!sends.length) { c5.status = 'pass'; c5.detail = 'مفيش رسايل للعملاء · منع التكرار مش لازم'; c5.skipped = true; }
-    else if (isEvent) { c5.status = 'pass'; c5.detail = 'تشغيل عند حدث (' + displayName(trig5.name) + ') · كل حدث بيتمسك مرة واحدة'; c5.skipped = true; }
+    var hasLogOrTelegram = wf.nodes.some(function (n) { return n.type === 'n8n-nodes-base.telegram' || (n.type === 'n8n-nodes-base.googleSheets' && n.parameters && n.parameters.operation === 'append'); });
+    if (!sends.length && !hasLogOrTelegram) { c5.status = 'skipped'; c5.detail = 'مفيش إرسال ولا سجل · منع التكرار مش لازم هنا'; c5.skipped = true; }
+    else if (isEvent && !hasLogOrTelegram) { c5.status = 'skipped'; c5.detail = 'تشغيل عند حدث (' + displayName(trig5.name) + ') · كل حدث بيتمسك مرة واحدة'; c5.skipped = true; }
     else {
       var ev = dedupeEvidence(wf);
       if (!ev.append && !ev.logic) { c5.status = 'fail'; c5.detail = 'مفيش سجل إرسال ولا cooldown'; }
@@ -1412,7 +1529,7 @@
     checks.push(c5);
 
     // 6) التوقيت متسق
-    var c6 = { id: 'timing_consistent', name: 'التوقيت متسق', status: 'pass', detail: '' };
+    var c6 = { id: 'timing_consistent', name: 'التوقيت متسق (Africa/Cairo + قبل المعاد صح)', status: 'pass', detail: '' };
     var tzProblems = [];
     if (!wf.settings || wf.settings.timezone !== spec.settings.timezone) tzProblems.push('settings.timezone ≠ ' + spec.settings.timezone);
     if (cfgJson) {
@@ -1447,10 +1564,14 @@
       if (it.field === 'cronExpression') {
         var cron = it.cronExpression || it.expression || '';
         if (!/^[\d*\/,\- ]+$/.test(String(cron))) tzProblems.push('كرون غلط: ' + cron);
+      } else {
+        var expField = spec.trigger.every === 'hour' ? 'hours' : spec.trigger.every === 'week' ? 'weeks' : 'days';
+        if (spec.trigger.type !== 'schedule' || it.field !== expField) tzProblems.push('التريجر الفعلي ' + it.field + ' مش ' + expField);
+        if (expField !== 'hours' && it.triggerAtHour != null && String(it.triggerAtHour).padStart(2, '0') + ':' + String(it.triggerAtMinute || 0).padStart(2, '0') !== spec.trigger.at) tzProblems.push('ميعاد التشغيل الفعلي مش ' + spec.trigger.at);
       }
     }
     if (tzProblems.length) { c6.status = 'fail'; c6.detail = tzProblems.slice(0, 4).join(' | '); }
-    else c6.detail = 'توقيت القاهرة، والتذكير قبل ' + ar(spec.timing.hours_before) + ' ساعة';
+    else c6.detail = 'الفعلي في الملف: ' + wf.settings.timezone + '، تشغيل ' + (spec.trigger.type === 'event' ? 'عند حدث' : spec.trigger.every + ' ' + spec.trigger.at) + '، قبل المعاد ' + spec.timing.hours_before + ' ساعة';
     checks.push(c6);
 
     // 7) صيغة الأرقام
@@ -1476,17 +1597,19 @@
       })(cfgJson, '');
     }
     if (numProblems.length) { c7.status = 'fail'; c7.detail = numProblems.slice(0, 4).join(' | '); }
-    else c7.detail = 'مفيش أرقام عربية جوه الكود، والتليفونات بكود الدولة';
+    else c7.detail = 'كل الأرقام لاتينية، والتليفونات بكود الدولة';
     checks.push(c7);
 
     // 8) مفيش credentials مخترعة
-    var c8 = { id: 'no_credentials', name: 'مفيش مفاتيح مخترعة في الملف', status: 'pass', detail: '' };
+    var c8 = { id: 'no_credentials', name: 'مفيش مفاتيح أو credentials مخترعة', status: 'pass', detail: '' };
     var credProblems = [];
     wf.nodes.forEach(function (n) {
-      if (n.credentials && Object.keys(n.credentials).length) credProblems.push('نود فيه مفاتيح مخترعة: ' + displayName(n.name));
+      if (n.credentials && Object.keys(n.credentials).length) credProblems.push('نود فيه credentials: ' + n.name);
     });
     walkStrings(wf, function (s, path) {
       if (/Bearer\s+[A-Za-z0-9_\-\.]{20,}/.test(s)) credProblems.push('توكن مخترع في ' + path);
+      if (/^1[A-Za-z0-9_]{35,}$/.test(String(s).trim()) && !/\.id$|versionId$/.test(path)) credProblems.push('آيدي شيت حقيقي في ' + path);
+      if (/^(sk-|AIza)[A-Za-z0-9_-]{16,}$/.test(String(s).trim())) credProblems.push('مفتاح حقيقي في ' + path);
     });
     if (cfgJson) {
       (function walk(o, p) {
@@ -1501,13 +1624,13 @@
       })(cfgJson, '');
     }
     if (credProblems.length) { c8.status = 'fail'; c8.detail = credProblems.slice(0, 4).join(' | '); }
-    else c8.detail = 'كله قيم مؤقتة واضحة، مفيش مفاتيح';
+    else c8.detail = 'الفعلي: مفيش credentials ولا آيدي شيت حقيقي؛ القيم المطلوبة placeholders واضحة';
     checks.push(c8);
 
     // 9) مسار تنبيه عند الفشل (إضافي)
     var c9 = { id: 'failure_alert', name: 'في مسار تنبيه عند الفشل', status: 'pass', detail: '' };
-    var sendsNow = customerSendNodes(wf);
-    if (!sendsNow.length) { c9.status = 'pass'; c9.skipped = true; c9.detail = 'مفيش إرسال للعميل في القالب ده'; }
+    var sendsNow = customerSendNodes(wf).concat(wf.nodes.filter(function (n) { return n.type === 'n8n-nodes-base.telegram' && !/تنبيه فشل|طلب موافقة/.test(n.name); }));
+    if (!sendsNow.length) { c9.status = 'skipped'; c9.skipped = true; c9.detail = 'مفيش إرسال أصلًا في القالب ده'; }
     else {
       var noAlert = sendsNow.filter(function (s) {
         var c = wf.connections[s.name];
@@ -1630,7 +1753,7 @@
       var removed = 0;
       wf.nodes.forEach(function (n) { if (n.credentials) { delete n.credentials; removed++; } });
       walkStrings(wf, function (s, path) { });
-      if (removed) fixes.push({ check: 'no_credentials', action: 'شلت ' + ar(removed) + ' مفتاح مخترع من النودز' });
+      if (removed) fixes.push({ check: 'no_credentials', action: 'شلت ' + removed + ' credentials مخترعة من النودز' });
     }
 
     if (failing.failure_alert) {
@@ -1640,17 +1763,11 @@
       if (!exists) {
         wf.nodes.push({
           parameters: {
-            method: 'POST',
-            url: 'https://api.telegram.org/BOT<YOUR_BOT_TOKEN>/sendMessage',
-            sendBody: true, specifyBody: 'keypair',
-            bodyParameters: { parameters: [
-              { name: 'chat_id', value: ownerChatExpression(wf) },
-              { name: 'text', value: '=⚠️ فشل إرسال في ورك فلو «' + (wf.name || '') + '»: {{ $json.error || "غير معروف" }}' }
-            ] },
-            options: {}
+            resource: 'message', operation: 'sendMessage', chatId: ownerChatExpression(wf),
+            text: '=⚠️ فشل إرسال في ورك فلو «' + (wf.name || '') + '»: {{ $json.error || "غير معروف" }}',
+            additionalFields: { appendAttribution: false }
           },
-          id: newId(), name: alertName, type: 'n8n-nodes-base.httpRequest', typeVersion: 4.3, disabled: false,
-          notes: 'تنبيه الفشل: بدّلي <YOUR_BOT_ID>:<YOUR_BOT_TOKEN> بالتوكن وشيلي التعطيل.', position: [0, 600]
+          id: newId(), name: alertName, type: 'n8n-nodes-base.telegram', typeVersion: 1.2, position: [0, 600]
         });
       }
       customerSendNodes(wf).forEach(function (s) {
@@ -1894,12 +2011,12 @@
       "// ⚙️ عدّلي هنا · إعدادات المتابعة اليومية",
       "const CFG = {",
       "  placeName: 'اسم المكان',",
-      "  sheetId: 'PUT_SHEET_ID_HERE',",
+      "  sheetId: 'PUT_YOUR_SHEET_ID_HERE',",
       "  tab: 'البيانات',",
       "  logTab: 'سجل_الإرسال',",
       "  colName: 'الاسم',",
       "  colPhone: 'الموبايل',",
-      "  telegramChatId: '<YOUR_CHAT_ID>',",
+      "  telegramChatId: 'PUT_YOUR_TELEGRAM_CHAT_ID_HERE',",
       "  timezone: 'Africa/Cairo',",
       "};",
       "return [{ json: CFG }];"
@@ -1929,12 +2046,12 @@
       name: 'متابعة يومية عامة (قالب آمن)',
       nodes: [
         { parameters: { rule: { interval: [{ field: 'days', daysInterval: 1, triggerAtHour: 9, triggerAtMinute: 0 }] } }, id: '1', name: '⏰ كل يوم ٩ الصبح', type: 'n8n-nodes-base.scheduleTrigger', typeVersion: 1.2, position: [-320, 300] },
-        { parameters: { mode: 'runOnceForAllItems', language: 'javaScript', jsCode: cfgCode }, id: '2', name: '⚙️ عدّلي هنا', type: 'n8n-nodes-base.code', typeVersion: 2, position: [-100, 300] },
+        { parameters: { mode: 'runOnceForAllItems', language: 'javascript', jsCode: cfgCode }, id: '2', name: '⚙️ عدّلي هنا', type: 'n8n-nodes-base.code', typeVersion: 2, position: [-100, 300] },
         { parameters: { authentication: 'oAuth2', resource: 'sheet', operation: 'read', documentId: { __rl: true, value: "={{ $('⚙️ عدّلي هنا').first().json.sheetId }}", mode: 'id' }, sheetName: { __rl: true, value: "={{ $('⚙️ عدّلي هنا').first().json.tab }}", mode: 'name' }, options: {} }, id: '3', name: '📋 اقرأ الشيت', type: 'n8n-nodes-base.googleSheets', typeVersion: 4.7, position: [120, 180] },
         { parameters: { authentication: 'oAuth2', resource: 'sheet', operation: 'read', documentId: { __rl: true, value: "={{ $('⚙️ عدّلي هنا').first().json.sheetId }}", mode: 'id' }, sheetName: { __rl: true, value: "={{ $('⚙️ عدّلي هنا').first().json.logTab }}", mode: 'name' }, options: {} }, id: '4', name: '🗂️ اقرأ سجل الإرسال', type: 'n8n-nodes-base.googleSheets', typeVersion: 4.7, position: [120, 440] },
         { parameters: { mode: 'append', numberInputs: 2 }, id: '5', name: '🔀 جمع البيانات', type: 'n8n-nodes-base.merge', typeVersion: 3, position: [360, 300] },
-        { parameters: { mode: 'runOnceForAllItems', language: 'javaScript', jsCode: decision }, id: '6', name: '🧠 اختار مين محتاج متابعة', type: 'n8n-nodes-base.code', typeVersion: 2, position: [580, 300] },
-        { parameters: { method: 'POST', url: 'https://api.telegram.org/BOT<YOUR_BOT_TOKEN>/sendMessage', sendBody: true, specifyBody: 'keypair', bodyParameters: { parameters: [{ name: 'chat_id', value: "={{ $('⚙️ عدّلي هنا').first().json.telegramChatId }}" }, { name: 'text', value: '={{ $json.text }}' }] }, options: {} }, id: '7', name: '🔔 تنبيه المالك', type: 'n8n-nodes-base.httpRequest', typeVersion: 4.3, disabled: false, notes: 'بدّلي <YOUR_BOT_ID>:<YOUR_BOT_TOKEN> بالتوكن وشيلي التعطيل.', position: [800, 300] },
+        { parameters: { mode: 'runOnceForAllItems', language: 'javascript', jsCode: decision }, id: '6', name: '🧠 اختار مين محتاج متابعة', type: 'n8n-nodes-base.code', typeVersion: 2, position: [580, 300] },
+        { parameters: { resource: 'message', operation: 'sendMessage', chatId: "={{ $('⚙️ عدّلي هنا').first().json.telegramChatId }}", text: '={{ $json.text }}', additionalFields: { appendAttribution: false } }, id: '7', name: '🔔 تنبيه المالك', type: 'n8n-nodes-base.telegram', typeVersion: 1.2, position: [800, 300] },
         { parameters: { authentication: 'oAuth2', resource: 'sheet', operation: 'append', documentId: { __rl: true, value: "={{ $('⚙️ عدّلي هنا').first().json.sheetId }}", mode: 'id' }, sheetName: { __rl: true, value: "={{ $('⚙️ عدّلي هنا').first().json.logTab }}", mode: 'name' }, dataMode: 'autoMapInputData', options: {} }, id: '8', name: '➕ سجّل الإرسال', type: 'n8n-nodes-base.googleSheets', typeVersion: 4.7, position: [1020, 300] },
         { parameters: { content: '🛡️ ده قالب آمن عام: بيقرا شيت، يختار مين محتاج متابعة، يبعت تنبيه للمالك على تيليجرام، ويسجل الإرسال عشان ما يتبعتش مرتين.\n\nلو عايزة ورك فلو أدق لمشكلتك، جرّبي تختاري قالب أقرب تاني.', height: 260, width: 420, color: 4 }, id: '9', name: 'ملاحظة: إيه ده', type: 'n8n-nodes-base.stickyNote', typeVersion: 1, position: [-320, -40] }
       ],
@@ -1958,30 +2075,6 @@
       config_keys: ['CFG.placeName', 'CFG.sheetId', 'CFG.tab', 'CFG.logTab', 'CFG.telegramChatId', 'CFG.timezone'],
       dedupe: true, sends_customer: false, workflow: wf, generic: true
     };
-  }
-
-  function renameNode(wf, oldName, newName) {
-    if (!oldName || !newName || oldName === newName) return false;
-    var n = wf.nodes.filter(function (x) { return x.name === oldName; })[0];
-    if (!n) return false;
-    n.name = newName;
-    var conns = {};
-    Object.keys(wf.connections || {}).forEach(function (k) {
-      var key = (k === oldName) ? newName : k;
-      var arr = wf.connections[k] || {};
-      (arr.main || []).forEach(function (outs) {
-        (outs || []).forEach(function (o) { if (o.node === oldName) o.node = newName; });
-      });
-      conns[key] = arr;
-    });
-    wf.connections = conns;
-    wf.nodes.forEach(function (x) {
-      try {
-        var str = JSON.stringify(x.parameters || {});
-        if (str.indexOf(oldName) !== -1) x.parameters = JSON.parse(str.split(oldName).join(newName));
-      } catch (e) {}
-    });
-    return true;
   }
 
   /* ---------- خطوة «النموذج»: إصلاح المواصفات ---------- */
@@ -2010,95 +2103,18 @@
 
   /* ---------- الخط الكامل ---------- */
 
-
-  // إصلاح أخير لصياغة نودات الكود (فاصلة ناقصة قبل مفتاح جديد)
-  function fixCodeSyntax(wf) {
-    var fixedCount = 0;
-    wf.nodes.forEach(function (n) {
-      if (n.type !== 'n8n-nodes-base.code' || !n.parameters || !n.parameters.jsCode) return;
-      var js = n.parameters.jsCode;
-      try { new Function('return (async function(){' + js + '})'); return; } catch (e) {}
-      var fixed = js.replace(/(['"0-9])\s*\n(\s*[A-Za-z_][A-Za-z0-9_]*\s*:)/g, '$1,\n$2');
-      try { new Function('return (async function(){' + fixed + '})'); n.parameters.jsCode = fixed; fixedCount++; } catch (e2) {}
-    });
-    return fixedCount;
-  }
-
-
-  /* ---------- مسار الـAI (اختياري) ---------- */
-  var AI_CONFIG = {
-    model: 'gemini-3.5-flash-lite',
-    fallbackModel: 'gemini-flash-latest',
-    apiBase: 'https://generativelanguage.googleapis.com/v1beta/models/'
-  };
-
-  function aiEndpoint(m) { return AI_CONFIG.apiBase + m + ':generateContent'; }
-
-  async function aiCall(key, prompt) {
-    var models = [AI_CONFIG.model, AI_CONFIG.fallbackModel];
-    var lastErr = null;
-    for (var i = 0; i < models.length; i++) {
-      var url = aiEndpoint(models[i]) + '?key=' + encodeURIComponent(key);
-      var res;
-      try {
-        res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }) });
-      } catch (e) {
-        return { ok: false, model: models[i], error: 'الشبكة: ' + e.message };
-      }
-      var data = null;
-      try { data = await res.json(); } catch (e) { data = null; }
-      if (res.status === 404) { lastErr = 'موديل ' + models[i] + ' مش متاح (404)'; continue; }
-      if (!res.ok) {
-        lastErr = (data && data.error && data.error.message) || ('HTTP ' + res.status);
-        return { ok: false, model: models[i], error: lastErr };
-      }
-      var txt = '';
-      try {
-        txt = (data.candidates[0].content.parts || []).map(function (p) { return p.text || ''; }).join('');
-      } catch (e) { txt = ''; }
-      return { ok: true, model: models[i], text: txt };
-    }
-    return { ok: false, error: lastErr || 'فشل النداء' };
-  }
-
-  function aiPrompt(text, candidates) {
-    return 'اختار أنسب قالب لوصف المشكلة ده، وارجع رقم واحد بس من القايمة.\n\nالمشكلة: ' + text +
-      '\n\nالقوالب:\n' + candidates.map(function (c, i) { return (i + 1) + ') ' + c.name + ' — ' + (c.problem_ar || ''); }).join('\n') +
-      '\n\nالرد: رقم القالب بس.';
-  }
-
   function generate(input) {
     input = input || {};
     var text = input.text || '';
     var facts = extractFacts(text);
     var rank = rankTemplates(facts);
-    var gate = rank[0];
-    if (!input.template_id && !(gate && gate.strong && gate.score >= MATCH_MIN_SCORE)) {
-      return {
-        ok: false, noMatch: true, facts: facts,
-        rank: rank.slice(0, 3).map(function (r) { return { id: r.template.id, name: r.template.name, score: r.score, why: r.why }; }),
-        suggestions: (function () {
-          var seen = {}, out = [];
-          rank.forEach(function (r) {
-            if (r.score <= 0 || seen[r.template.name]) return;
-            seen[r.template.name] = 1;
-            out.push({ id: r.template.id, name: r.template.name, problem_ar: r.template.problem_ar, solution_ar: r.template.solution_ar, sector_ar: r.template.sector_ar, score: r.score, why: r.why });
-          });
-          return out.slice(0, 3);
-        })(),
-        questions: [], answers: {}, spec: null, template: null, workflow: null,
-        checks: [], fixes: [], patches: [], notes: [], warnings: [], attempts: [],
-        fallbackUsed: false, dryRun: null, summary: null, modelName: 'محرّك القواعد'
-      };
-    }
     var firstTemplate = input.template_id ? (TEMPLATES.filter(function (t) { return t.id === input.template_id; })[0] || rank[0].template) : rank[0].template;
     var questions = buildQuestions(facts, firstTemplate);
     var answers = defaultAnswers(questions);
-    if (questions.known) Object.keys(questions.known).forEach(function (k) { if (answers[k] == null) answers[k] = questions.known[k]; });
     Object.keys(input.answers || {}).forEach(function (k) { if (input.answers[k] != null && input.answers[k] !== '') answers[k] = input.answers[k]; });
 
     var spec = buildSpec(facts, answers, firstTemplate);
-    spec.confidence = specConfidence(spec, rank, firstTemplate);
+    spec.confidence = specConfidence(spec, rank, firstTemplate, facts);
 
     var chosen = firstTemplate, curSpec = spec;
     var attempts = [], tried = [], result = null, fallbackUsed = false;
@@ -2146,14 +2162,26 @@
       attempts.push({ round: attempts.length + 1, template_id: gt.id, ok: gchecks.every(function (c) { return c.status !== 'fail'; }), failing: gchecks.filter(function (c) { return c.status === 'fail'; }).map(function (c) { return c.id; }), fallback: true });
     }
 
-    fixCodeSyntax(result.workflow);
-    var __mr = rank.filter(function (r) { return r.template.id === result.template.id; })[0];
-    result.spec.match_why = (__mr && __mr.why) ? __mr.why.slice(0, 3) : [];
     var dry = dryRun(result.workflow, result.spec);
+    result.checks = result.checks.concat([{
+      id: 'dry_run', name: 'تجربة على صفوف وهمية',
+      status: dry.status === 'ok' ? 'pass' : (dry.status === 'skipped' ? 'skipped' : 'fail'),
+      skipped: dry.status === 'skipped',
+      detail: (dry.notes || []).join(' · ') || ('طلع ' + dry.produced + ' نتيجة من صفوف وهمية')
+    }]);
     var summary = buildSummary(result.workflow, result.spec, result.template, result.checks, dry);
+    var blockedReasons = [];
+    if (facts.quality && facts.quality.level === 'unclear') blockedReasons.push('وصف المشكلة مش واضح كفاية: ' + facts.quality.issues.join('، '));
+    if (result.spec.confidence < 0.55) blockedReasons.push('ثقة الاختيار قليلة (' + Math.round(result.spec.confidence * 100) + '٪)، محتاجين تفاصيل أو اختيار قالب بنفسك');
+    if (result.checks.some(function (c) { return c.status === 'fail'; })) blockedReasons.push('في فحص فشل، ما تنزّلش الملف قبل ما يتصلح');
+    if (fallbackUsed) blockedReasons.push('القالب الأقرب ما عدّاش الفحوص، فالنتيجة قالب عام للمراجعة بس');
+    if (result.spec.channel_mismatch) blockedReasons.push('القناة المختارة مش ماشية مع القالب: اختار قالب بيبعت واتساب أو غيّر القناة للمالك بس');
+    if (facts.channel === 'whatsapp' && !customerSendNodes(result.workflow).length) blockedReasons.push('طلبت واتساب للعميل لكن الملف مفيهوش إرسال واتساب، اختار قالب تاني من أقرب ٣');
 
     return {
-      ok: result.checks.every(function (c) { return c.status !== 'fail'; }),
+      ok: !blockedReasons.length,
+      blockedDownload: blockedReasons.length > 0,
+      blockedReasons: blockedReasons,
       facts: facts,
       rank: rank.slice(0, 6).map(function (r) { return { id: r.template.id, score: r.score, why: r.why, name: r.template.name, sector: r.template.sector }; }),
       questions: questions,
@@ -2194,9 +2222,9 @@
     if (t === 'scheduleTrigger') {
       var it = ((n.parameters.rule || {}).interval || [])[0] || {};
       if (it.field === 'hours') return 'بيشتغل كل ساعة (توقيت القاهرة)';
-      if (it.field === 'weeks') return 'بيشتغل مرة في الأسبوع الساعة ' + ar(it.triggerAtHour != null ? it.triggerAtHour : 9) + ':٠٠ (توقيت القاهرة)';
-      if (it.field === 'cronExpression') return 'بيشتغل حسب الجدول اللي في الإعدادات (توقيت القاهرة)';
-      return 'بيشتغل كل يوم الساعة ' + ar(it.triggerAtHour != null ? it.triggerAtHour : 9) + ':٠٠ (توقيت القاهرة)';
+      if (it.field === 'weeks') return 'بيشتغل مرة في الأسبوع الساعة ' + (it.triggerAtHour != null ? it.triggerAtHour : 9) + ':00 (توقيت القاهرة)';
+      if (it.field === 'cronExpression') return 'بيشتغل حسب الجدول ' + (it.cronExpression || it.expression || '') + ' (توقيت القاهرة)';
+      return 'بيشتغل كل يوم الساعة ' + (it.triggerAtHour != null ? it.triggerAtHour : 9) + ':00 (توقيت القاهرة)';
     }
     if (t === 'formTrigger') return 'بيستقبل طلب جديد من فورم «' + ((n.parameters.formTitle) || '') + '»';
     if (t === 'webhook') return 'بيستقبل طلب جديد على الويب هوك ' + (n.parameters.path || '');
@@ -2215,14 +2243,12 @@
       return 'بيقرا من تاب «' + resolveSheetName(n, cfgJson) + '»';
     }
     if (t === 'merge') return 'بيجمع بيانات الشيت مع سجل الرسايل';
-    if (t === 'telegram') return 'بيبعت تنبيه على تيليجرام لصاحب المكان';
-    if (t === 'whatsApp') return 'بيبعت رسالة واتساب للعميل (قالب معتمد)';
-    if (t === 'httpRequest') {
-      var u = String((n.parameters || {}).url || '');
-      if (u.indexOf('telegram.org') !== -1) return 'بيبعت تنبيه على تيليجرام لصاحب المكان';
-      if (u.indexOf('whatsapp') !== -1 || u.indexOf('graph.facebook') !== -1) return 'بيبعت رسالة واتساب للعميل (قالب معتمد)';
-      return 'بيبعت طلب ويب لخدمة خارجية';
+    if (t === 'telegram') {
+      if (/طلب موافقة/.test(n.name)) return 'بيبعت طلب موافقة على تيليجرام للمالك';
+      if (/تنبيه فشل/.test(n.name)) return 'لو الإرسال فشل، بيبعت تنبيه فشل على تيليجرام';
+      return 'بيبعت تنبيه على تيليجرام لصاحب المكان';
     }
+    if (t === 'whatsApp' || (t === 'httpRequest')) return 'بيبعت رسالة واتساب للعميل (قالب معتمد)';
     if (t === 'if') return 'بيفصل الحالات (عاجل / عادي)';
     if (t === 'wait') return 'بينتظر موافقتك قبل الإرسال';
     if (t === 'noOp') return 'نقطة تجميع';
@@ -2261,15 +2287,24 @@
 
     var failing = checks.filter(function (c) { return c.status === 'fail'; }).length;
     var passed = checks.filter(function (c) { return c.status === 'pass' || c.status === 'fixed'; }).length;
+    var skipped = checks.filter(function (c) { return c.status === 'skipped'; }).length;
+    var askIdx = steps.findIndex(function (x) { return x.indexOf('طلب موافقة') !== -1; });
+    var waitIdx = steps.findIndex(function (x) { return x.indexOf('بينتظر موافقتك') !== -1; });
+    var sendIdx = steps.findIndex(function (x) { return x.indexOf('بيبعت رسالة واتساب') !== -1; });
+    if (sendIdx !== -1 && (askIdx > sendIdx || waitIdx > sendIdx)) {
+      var approvalSteps = steps.filter(function (x) { return x.indexOf('طلب موافقة') !== -1 || x.indexOf('بينتظر موافقتك') !== -1; });
+      steps = steps.filter(function (x) { return approvalSteps.indexOf(x) === -1; });
+      sendIdx = steps.findIndex(function (x) { return x.indexOf('بيبعت رسالة واتساب') !== -1; });
+      steps.splice(sendIdx, 0, approvalSteps[0], approvalSteps[1]);
+    }
 
     var lines = [
       'المشكلة: ' + (template.problem_ar || '') + ' · ' + (spec.channel === 'owner_only' ? 'محتاجة متابعة يومية توصل لصاحب المكان.' : 'محتاجة متابعة تلقائية من غير ما حد يفتكر كل يوم.'),
-      'العلاج: ورك فلو «' + (wf.name || '') + '» مبني على قالب مجرّب · ' + (spec.trigger.type === 'event' ? 'بيشتغل لما يحصل حدث' : 'بيشتغل ' + (spec.trigger.every === 'hour' ? 'كل ساعة' : spec.trigger.every === 'week' ? 'كل أسبوع' : 'كل يوم الساعة ' + ar(spec.trigger.at))) + '، وقبل المعاد بـ ' + ar(spec.timing.hours_before) + ' ساعة.',
-      'النتيجة: ' + (spec.channel === 'owner_only' ? 'تنبيه واحد لصاحب المكان' : 'رسالة للعميل على واتساب + ملخص للمالك') + '، وكل إرسال متسجل عشان ما يتكررش.',
-      'فحوص الملف: ' + (failing ? ar(failing) + ' فحص محتاج مراجعة' : 'الفحوص الفنية (' + ar(checks.length) + ') عدّت كلها') + ' — والفحوص دي بتتأكد إن ملف n8n سليم ومترابط، مش إن القالب مناسب لطلبك. المطابقة اتبنت على: ' + ((spec.match_why && spec.match_why.length) ? spec.match_why.join('، ') : 'تشابه الهدف والقطاع') + '.'
+      'العلاج: ورك فلو «' + (wf.name || '') + '» مبني على قالب مجرّب (' + template.id + ') · ' + (spec.trigger.type === 'event' ? 'بيشتغل لما يحصل حدث' : 'بيشتغل ' + (spec.trigger.every === 'hour' ? 'كل ساعة' : spec.trigger.every === 'week' ? 'كل أسبوع' : 'كل يوم الساعة ' + spec.trigger.at)) + '، وقبل المعاد بـ ' + spec.timing.hours_before + ' ساعة.',
+      'النتيجة: ' + (spec.channel === 'owner_only' ? 'تنبيه واحد لصاحب المكان' : 'رسالة للعميل على واتساب + ملخص للمالك') + '، وكل إرسال متسجل عشان ما يتكررش، و' + (failing ? failing + ' فحص فشل ومحتاج مراجعة' : (skipped ? passed + ' فحص عدّى و' + skipped + ' اتخطى لأنه مش لازم هنا' : 'كل الفحوص العشرة عدّت')) + '.'
     ];
 
-    var setup = setupSteps(wf);
+    var setup = setupSteps(wf, spec);
     return {
       name: wf.name,
       lines: lines,
@@ -2277,6 +2312,7 @@
       setup: setup,
       checks_passed: passed,
       checks_failed: failing,
+      checks_skipped: skipped,
       checks_total: checks.length,
       dry_run: dry,
       download_name: (template.id + '-' + (wf.name || '').replace(/[^\u0600-\u06FFA-Za-z0-9]+/g, '-').slice(0, 40) + '.json')
@@ -2285,14 +2321,14 @@
 
   return {
     TEMPLATES: TEMPLATES,
-    AI_CONFIG: AI_CONFIG,
-    aiCall: aiCall,
-    aiPrompt: aiPrompt,
     SECTOR_LABEL: SECTOR_LABEL,
     ALLOWED_NODES: ALLOWED_NODES,
     SERVER_NODE_VERSIONS: SERVER_NODE_VERSIONS,
     targetVersionFor: targetVersionFor,
     setupSteps: setupSteps,
+    CHECK_TOTAL: CHECK_TOTAL,
+    assessInputQuality: assessInputQuality,
+    isNegated: isNegated,
     arSteps: arSteps,
     annotateSetup: annotateSetup,
     PLACEHOLDERS: PLACEHOLDERS,
@@ -2310,8 +2346,6 @@
     autofix: autofix,
     dryRun: dryRun,
     generate: generate,
-    matchCheck: matchCheck,
-    ar: ar,
     buildSummary: buildSummary,
     genericSafeTemplate: genericSafeTemplate,
     parseConfig: parseConfig,
