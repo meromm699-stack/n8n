@@ -50,13 +50,10 @@
     var card = el(
       '<section class="card">' +
         '<div class="step-head"><span class="step-num">١</span><h2>احكي المشكلة بكلامك</h2></div>' +
-        '<p class="muted" style="margin:0 0 6px">اكتبي اللي بيحصل في شغلك بكلامك العادي. مش محتاجة أي حاجة تقنية.</p>' +
-        '<p class="nextline">هيحصل إيه بعد كده: هفهم كلامك، أسألك ٣ أو ٤ أسئلة قصيرة، وبعدها أجهزلك ملف جاهز تنزّليه على n8n.</p>' +
+        '<p class="muted" style="margin:0 0 10px">اكتبي اللي بيحصل في شغلك بكلامك العادي، وأنا أجهزلك الملف.</p>' +
         '<textarea id="problem" placeholder="مثال: عندي صيدلية، المرضى بيفضلوا ينسوا ميعاد الدوا، وبنسى أتابعهم...">' + esc(state.text) + '</textarea>' +
         '<div class="examples">' + EXAMPLES.map(function (e, i) { return '<button class="ex" data-ex="' + i + '">' + esc(e.label) + '</button>'; }).join('') + '</div>' +
-        '<div class="row" style="margin-top:16px"><button class="btn" id="go">افهم كلامي وكمّل</button>' +
-        '<button class="btn ghost small" id="try">جرّب من غير أي حساب</button>' +
-        '<span class="muted" style="font-size:13px">وضع التجربة بيستخدم بيانات وهمية جوه المتصفح</span></div>' +
+        '<div class="row" style="margin-top:16px"><button class="btn" id="go">كمّلي</button></div>' +
       '</section>'
     );
     app.appendChild(card);
@@ -69,12 +66,6 @@
       if (!state.text.trim()) { ta.focus(); return; }
       state.demo = false;
       analyze();
-    });
-    card.querySelector('#try').addEventListener('click', function () {
-      state.demo = true;
-      state.text = EXAMPLES[0].text;
-      analyze();
-      build();
     });
   }
 
@@ -130,43 +121,30 @@
   function renderStep2() {
     setStep(2);
     app.innerHTML = '';
-    var top = state.rank.slice(0, 3);
-    var card1 = el(
-      '<section class="card">' +
-        '<div class="step-head"><span class="step-num">٢</span><h2>اللي فهمته من كلامك</h2></div>' +
-        '<div class="chips">' + knownChips() + '</div>' +
-        '<p class="muted" style="margin:14px 0 6px">أقرب حاجة جاهزة لطلبك:</p>' +
-        '<div class="chips">' + top.map(function (r) {
-          return '<span class="chip ' + (r === top[0] ? '' : 'grey') + '">' + esc(r.template.solution_ar) + ' · ' + esc(WF.SECTOR_LABEL[r.template.sector] || '') + '</span>';
-        }).join('') + '</div>' +
-      '</section>'
-    );
-    app.appendChild(card1);
-
     var qHtml = state.questions.length
       ? state.questions.map(function (q) {
           return '<div class="q" data-q="' + esc(q.id) + '"><h3>' + esc(q.text) + '</h3><div class="opts">' +
             q.options.map(function (o) {
               var sel = state.answers[q.id] === o.value ? ' sel' : '';
               return '<button class="opt' + sel + '" data-qid="' + esc(q.id) + '" data-val="' + esc(o.value) + '">' +
-                esc(o.label) + (o.def ? ' <span class="def">مقترح</span>' : '') + '</button>';
+                esc(o.label) + (o.def ? ' <span class="def">الأنسب</span>' : '') + '</button>';
             }).join('') + '</div></div>';
         }).join('')
-      : '<p class="okbox">كل حاجة مهمة كانت واضحة من كلامك · مفيش أسئلة.</p>';
-
-    var card2 = el(
+      : '';
+    var card = el(
       '<section class="card">' +
-        '<div class="step-head"><span class="step-num">٣</span><h2>' +
-          (state.questions.length ? 'أسئلة ناقصة (' + ar(state.questions.length) + ')' : 'مفيش أسئلة') + '</h2></div>' +
-        '<p class="muted" style="margin:0 0 6px">جاوبي على اللي تحت — كل سؤال فيه اختيار «مقترح» لو مش متأكدة. بعدها هجهزلك الملف على طول.</p>' +
-        qHtml +
-        '<div class="row" style="margin-top:18px"><button class="btn" id="build">جهّزيلي الملف</button>' +
+        '<div class="step-head"><span class="step-num">٢</span><h2>فهمت كده</h2></div>' +
+        '<div class="chips">' + knownChips() + '</div>' +
+        (qHtml
+          ? '<details class="more"><summary>في ' + ar(state.questions.length) + ' حاجات محتاجة توضيح — افتحيها لو عايزة تعدّلي</summary>' +
+              '<p class="muted" style="margin:8px 0 6px">كل سؤال فيه اختيار «الأنسب». لو سيبتيها زي ما هي، هستخدم الأنسب.</p>' + qHtml + '</details>'
+          : '<p class="okbox" style="margin-top:12px">كل حاجة مهمة كانت واضحة من كلامك.</p>') +
+        '<div class="row" style="margin-top:16px"><button class="btn" id="build">كمّلي — جهّزي الملف</button>' +
         '<button class="btn ghost small" id="back">رجوع</button></div>' +
       '</section>'
     );
-    app.appendChild(card2);
-
-    card2.querySelectorAll('.opt').forEach(function (b) {
+    app.appendChild(card);
+    card.querySelectorAll('.opt').forEach(function (b) {
       b.addEventListener('click', function () {
         state.answers[b.dataset.qid] = b.dataset.val;
         var box = b.closest('.q');
@@ -174,8 +152,8 @@
         b.classList.add('sel');
       });
     });
-    card2.querySelector('#back').addEventListener('click', function () { state.step = 1; renderStep1(); });
-    card2.querySelector('#build').addEventListener('click', build);
+    card.querySelector('#back').addEventListener('click', function () { state.step = 1; renderStep1(); });
+    card.querySelector('#build').addEventListener('click', build);
   }
 
   function build() {
@@ -202,7 +180,7 @@
           '<div><h2 class="result-name">' + esc(s.name) + '</h2>' +
           '<div class="chips"><span class="chip">القالب: ' + esc(r.template.solution_ar || r.template.name) + '</span>' +
           '<span class="chip grey">' + esc(WF.SECTOR_LABEL[r.template.sector] || '') + '</span>' +
-          '<span class="chip ' + (spec.confidence < 0.65 ? 'warn' : '') + '">' + (spec.confidence < 0.65 ? 'مش متأكد قوي · ' : 'مناسب لطلبك · ') + 'ثقة ' + ar(Math.round(spec.confidence * 100)) + '٪</span>' +
+          '<span class="chip ' + (spec.confidence < 0.65 ? 'warn' : '') + '">' + (spec.confidence < 0.65 ? 'مش متأكد قوي من الاختيار' : 'مناسب لطلبك') + '</span>' +
           (r.fallbackUsed ? '<span class="chip grey">قالب آمن عام</span>' : '') +
           (state.demo ? '<span class="chip demo">وضع تجربة · بيانات وهمية</span>' : '') + '</div></div>' +
           '<div class="row"><button class="btn" id="dl">نزّلي الملف</button>' +
@@ -214,21 +192,21 @@
     app.appendChild(head);
 
     var stepsCard = el(
-      '<section class="card" id="steps"><h2>إيه اللي هيحصل بالظبط</h2><ol class="steps-list">' +
+      '<details class="card" id="steps"><summary>إيه اللي هيحصل كل يوم؟</summary><ol class="steps-list">' +
         s.steps.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') +
-      '</ol></section>'
+      '</ol></details>'
     );
     app.appendChild(stepsCard);
 
     var setupList = s.setup || [];
     if (setupList.length) {
       var setupCard = el(
-        '<section class="card" id="setup"><h2>قايمة الإعداد (' + WF.arSteps(setupList.length) + ')</h2>' +
+        '<details class="card" id="setup"><summary>إزاي تشغّليها؟ (' + WF.arSteps(setupList.length) + ')</summary>' +
           '<ol class="steps-list">' + setupList.map(function (x) {
             return '<li><b>' + esc(x.title) + '</b><br><span class="muted">' + esc(x.where) + '</span><br>' + esc(x.what) + '</li>';
           }).join('') + '</ol>' +
           '<div class="okbox">نفس القايمة مكتوبة جوه الورك فلو في ستيكي نوت «⚙️ الإعداد». ولو أي حساب مش مربوط، الورك فلو بيكمل ببيانات تجربة والنتيجة بتظهر في نود «📤 النتيجة».</div>' +
-        '</section>'
+        '</details>'
       );
       app.appendChild(setupCard);
     }
@@ -236,27 +214,27 @@
     var usage = s.usage || [];
     if (usage.length) {
       var usageCard = el(
-        '<section class="card" id="usage"><h2>طريقة التركيب والاستخدام</h2>' +
+        '<details class="card" id="usage"><summary>إزاي تستخدميها بعد كده؟</summary>' +
           '<p class="muted">أربع حاجات بس: تحطي الملف في n8n، تجربيها برقمك، تفعّليها، وبعدها تعرفي تراقبيها.</p>' +
           usage.map(function (b) {
             return '<div class="usage-block"><h3>' + esc(b.title) + '</h3><ol class="steps-list">' +
               b.lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') +
               '</ol></div>';
           }).join('') +
-        '</section>'
+        '</details>'
       );
       app.appendChild(usageCard);
     }
 
     var moneyCard = el(
-      '<section class="card" id="money"><h2>تقدير التوفير الشهري</h2>' +
+      '<details class="card" id="money"><summary>تقدير التوفير الشهري</summary>' +
         '<p class="muted">حساب تقديري بس — بيتغير على حسب شغلك.</p>' +
         '<div class="row"><label>عدد الحالات في الشهر<br><input id="m-count" type="number" min="0" step="1" value="100"></label>' +
         '<label>قيمة الحالة الواحدة (ج.م)<br><input id="m-value" type="number" min="0" step="10" value="150"></label>' +
         '<label>نسبة الحالات اللي بتتدارك (٪)<br><input id="m-rate" type="number" min="0" max="100" step="5" value="30"></label></div>' +
         '<div class="money-out" id="m-out"></div>' +
         '<div class="muted" style="font-size:12px">الرقم تقديري: عدد الحالات × قيمة الحالة × نسبة التدارك. مش وعد بنتيجة.</div>' +
-      '</section>'
+      '</details>'
     );
     app.appendChild(moneyCard);
     (function () {

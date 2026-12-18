@@ -119,3 +119,12 @@ summary{cursor:pointer;color:var(--brand);font-size:14px}
 .usage-block h3{margin:0 0 8px;font-size:16px;color:#204557}
 .usage-block ol{margin:0;padding-inline-start:20px}
 .usage-block li{margin:6px 0;line-height:1.7}
+
+/* تفاصيل مقفولة: بلوكات طويلة تحت النتيجة */
+details.card > summary{cursor:pointer;font-weight:800;font-size:17px;list-style:none;display:flex;align-items:center;gap:8px;padding:2px 0}
+details.card > summary::-webkit-details-marker{display:none}
+details.card > summary::before{content:"▸";color:var(--gold,#d8b45a);font-size:14px;transition:transform .15s}
+details.card[open] > summary::before{transform:rotate(90deg)}
+details.card[open] > summary{margin-bottom:10px}
+details.more{border:1px dashed var(--line,#333);border-radius:12px;padding:10px 12px;margin-top:12px}
+details.more > summary{cursor:pointer;font-weight:700;font-size:15px;color:var(--muted,#9aa)}
