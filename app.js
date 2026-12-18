@@ -202,7 +202,7 @@
     var setupList = s.setup || [];
     if (setupList.length) {
       var setupCard = el(
-        '<details class="card" id="setup"><summary>إزاي تشغّليها؟ (' + WF.arSteps(setupList.length) + ')</summary>' +
+        '<details class="card" id="setup"><summary>إزاي تشغّليها؟ (' + ar(WF.arSteps(setupList.length)) + ')</summary>' +
           '<ol class="steps-list">' + setupList.map(function (x) {
             return '<li><b>' + esc(x.title) + '</b><br><span class="muted">' + esc(x.where) + '</span><br>' + esc(x.what) + '</li>';
           }).join('') + '</ol>' +
