@@ -19,15 +19,31 @@ let current='gym';
 function countOf(id){return records.filter(r=>r.activity===id).length;}
 function renderActivities(){
  const grid=$('activity-grid'); grid.replaceChildren();
+ const wrap=make('div',null,'activity-picker'); wrap.id='activity-picker';
+ const btn=make('button',null,'picker-toggle'); btn.type='button'; btn.id='picker-toggle';
+ btn.setAttribute('aria-expanded','false'); btn.setAttribute('aria-controls','picker-list');
+ const label=make('span','اختار النشاط','picker-label'); label.id='picker-label';
+ const chev=make('span','▾','picker-chevron');
+ btn.append(label,chev);
+ const list=make('ul',null,'picker-list'); list.id='picker-list'; list.hidden=true;
  activities.forEach(a=>{
-  const card=make('div',null,'activity-card live');
-  card.append(make('span',a.name,'activity-name'));
-  card.append(make('span','متاح دلوقتي','activity-status on'));
-  card.append(make('span',countOf(a.id).toLocaleString('ar-EG')+' حل جاهز ومتجرب','activity-count'));
-  const b=make('button','افتح الحلول','btn small activity-open');b.type='button';
-  b.addEventListener('click',()=>go(a.id));card.append(b);
-  grid.append(card);
+  const li=make('li');
+  const opt=make('button',null,'picker-option'); opt.type='button'; opt.dataset.id=a.id;
+  opt.append(make('span',a.name,'picker-name'),make('span',countOf(a.id).toLocaleString('ar-EG')+' حل','picker-count'));
+  opt.addEventListener('click',()=>{list.hidden=true;btn.setAttribute('aria-expanded','false');wrap.classList.remove('open');go(a.id);});
+  li.append(opt); list.append(li);
  });
+ btn.addEventListener('click',()=>{
+  const open=list.hidden;
+  list.hidden=!open; btn.setAttribute('aria-expanded',String(open)); wrap.classList.toggle('open',open);
+  if(open){const first=list.querySelector('.picker-option');if(first)first.focus();}
+ });
+ wrap.append(btn,list); grid.append(wrap);
+}
+function setPickerLabel(){
+ const el=$('picker-label'); if(!el)return;
+ const a=activities.find(x=>x.id===current)||activities[0];
+ el.textContent=a.name+' — '+countOf(a.id).toLocaleString('ar-EG')+' حل';
 }
 function display(){
  const filter=$('gym-filter');
@@ -53,7 +69,13 @@ function display(){
 }
 function show(view){
  home.hidden=view!=='home'; activityView.hidden=view!=='activity'; generatorView.hidden=view!=='generator';
- try{window.scrollTo(0,0);}catch(e){}
+ if(view==='home'){
+  setPickerLabel();
+  const w=$('activity-picker');
+  if(w){try{w.scrollIntoView({behavior:'smooth',block:'center'});}catch(e){}}
+ }else{
+  try{window.scrollTo(0,0);}catch(e){}
+ }
 }
 function go(view){
  try{history.replaceState(null,'','#'+view);}catch(e){}
