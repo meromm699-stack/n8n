@@ -25,7 +25,7 @@
   var STOP_LABEL = { paid: 'لما يدفع', confirmed: 'لما يأكد', cancelled: 'لما يلغي', already: 'اتبعتله قبل كده', attended: 'لما يحضر' };
 
   var EXAMPLES = [
-    { label: 'عيادة: المرضى بينسوا المواعيد', text: 'عندي عيادة أسنان في سموحة، والمرضى بينسوا المواعيد ومش بيجو خالص. عايزة تذكير يتبعتلهم قبل الموعد بيوم على الواتساب.' },
+    { label: 'عيادة: المرضى بينسوا المواعيد', text: 'عندي عيادة أسنان في سموحة، والمرضى بينسوا المواعيد ومش بيجو خالص. عايز تذكير يتبعتلهم قبل الموعد بيوم على الواتساب.' },
     { label: 'صيدلية: أصناف قربت تنتهي', text: 'صيدلية عندي أصناف كتير قربت تنتهي صلاحيتها، ونواقص في الرفوف ومش عارفة أتابعها قبل ما تخلص' },
     { label: 'متجر: طلبات مش مدفوعة', text: 'محل ملابس، في طلبات كتير مش مدفوعة وعايزة أتابع الدفع على مراحل، وأوافق على الرسالة قبل ما تتبعت' }
   ];
@@ -50,10 +50,10 @@
     var card = el(
       '<section class="card">' +
         '<div class="step-head"><span class="step-num">١</span><h2>احكي المشكلة بكلامك</h2></div>' +
-        '<p class="muted" style="margin:0 0 10px">اكتبي اللي بيحصل في شغلك بكلامك العادي، وأنا أجهزلك الملف.</p>' +
+        '<p class="muted" style="margin:0 0 10px">اكتب اللي بيحصل في شغلك بكلامك العادي، وأنا أجهزلك الملف.</p>' +
         '<textarea id="problem" placeholder="مثال: عندي صيدلية، المرضى بيفضلوا ينسوا ميعاد الدوا، وبنسى أتابعهم...">' + esc(state.text) + '</textarea>' +
         '<div class="examples">' + EXAMPLES.map(function (e, i) { return '<button class="ex" data-ex="' + i + '">' + esc(e.label) + '</button>'; }).join('') + '</div>' +
-        '<div class="row" style="margin-top:16px"><button class="btn" id="go">كمّلي</button></div>' +
+        '<div class="row" style="margin-top:16px"><button class="btn" id="go">كمّل</button></div>' +
       '</section>'
     );
     app.appendChild(card);
@@ -136,10 +136,10 @@
         '<div class="step-head"><span class="step-num">٢</span><h2>فهمت كده</h2></div>' +
         '<div class="chips">' + knownChips() + '</div>' +
         (qHtml
-          ? '<details class="more"><summary>في ' + ar(state.questions.length) + ' حاجات محتاجة توضيح — افتحيها لو عايزة تعدّلي</summary>' +
+          ? '<details class="more"><summary>في ' + ar(state.questions.length) + ' حاجات محتاجة توضيح — افتحها لو عايز تعدّل</summary>' +
               '<p class="muted" style="margin:8px 0 6px">كل سؤال فيه اختيار «الأنسب». لو سيبتيها زي ما هي، هستخدم الأنسب.</p>' + qHtml + '</details>'
           : '<p class="okbox" style="margin-top:12px">كل حاجة مهمة كانت واضحة من كلامك.</p>') +
-        '<div class="row" style="margin-top:16px"><button class="btn" id="build">كمّلي — جهّزي الملف</button>' +
+        '<div class="row" style="margin-top:16px"><button class="btn" id="build">كمّل — جهّز الملف</button>' +
         '<button class="btn ghost small" id="back">رجوع</button></div>' +
       '</section>'
     );
@@ -183,7 +183,7 @@
           '<span class="chip ' + (spec.confidence < 0.65 ? 'warn' : '') + '">' + (spec.confidence < 0.65 ? 'مش متأكد قوي من الاختيار' : 'مناسب لطلبك') + '</span>' +
           (r.fallbackUsed ? '<span class="chip grey">قالب آمن عام</span>' : '') +
           (state.demo ? '<span class="chip demo">وضع تجربة · بيانات وهمية</span>' : '') + '</div></div>' +
-          '<div class="row"><button class="btn" id="dl">نزّلي الملف</button>' +
+          '<div class="row"><button class="btn" id="dl">نزّل الملف</button>' +
           '<button class="btn ghost small" id="copy">انسخ الملف</button></div>' +
         '</div>' +
         '<ul class="lines">' + s.lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>' +
@@ -216,7 +216,7 @@
     if (usage.length) {
       var usageCard = el(
         '<details class="card" id="usage"><summary>إزاي تستخدميها بعد كده؟</summary>' +
-          '<p class="muted">أربع حاجات بس: تحطي الملف في n8n، تجربيها برقمك، تفعّليها، وبعدها تعرفي تراقبيها.</p>' +
+          '<p class="muted">أربع حاجات بس: تحط الملف في n8n، تجربيها برقمك، تفعّليها، وبعدها تعرف تراقبيها.</p>' +
           usage.map(function (b) {
             return '<div class="usage-block"><h3>' + esc(b.title) + '</h3><ol class="steps-list">' +
               b.lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') +
@@ -318,7 +318,7 @@
       pharmacy: EXAMPLES[1].text,
       retail: EXAMPLES[2].text,
       realestate: 'مكتب عقارات، عندي عملاء محتملين كتير مش بعرف أتابعهم، ومحتاجة قايمة مكالمات كل يوم بالمهتم الجاد',
-      shipping: 'شركة شحن، الأوردرات المتأخرة بتتحول لشكاوى قبل ما حد يلحقها، عايزة تنبيه وتصعيد عاجل'
+      shipping: 'شركة شحن، الأوردرات المتأخرة بتتحول لشكاوى قبل ما حد يلحقها، عايز تنبيه وتصعيد عاجل'
     };
     state.text = map[d] || EXAMPLES[0].text;
     var step = p.get('step') || 'input';
@@ -357,7 +357,7 @@
     if (testBtn) testBtn.addEventListener('click', async function () {
       var k = '';
       try { k = localStorage.getItem('wfgen_gemini_key') || ''; } catch (e) { k = ''; }
-      if (!k) { status.textContent = 'حطي المفتاح الأول وبعدين اختبريه.'; return; }
+      if (!k) { status.textContent = 'حط المفتاح الأول وبعدين اختبريه.'; return; }
       status.textContent = 'بجرّب المفتاح…';
       var r = await WF.aiCall(k, 'اكتب كلمة واحدة: جاهز');
       status.textContent = r.ok
