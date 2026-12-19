@@ -46,9 +46,9 @@
 
 <section id="activity-view" class="wrap" hidden aria-labelledby="activity-heading">
   <button class="back" id="back-home" type="button">→ رجوع للأنشطة</button>
-  <p class="crumb">إنت في: <b>جيم</b></p>
+  <p class="crumb">إنت في: <b id="crumb-name">جيم</b></p>
   <h2 id="activity-heading">مشاكل الجيم</h2>
-  <p class="gym-intro">المجاني: ٨ حلول لمشاكل يومية. المدفوع: ٦ تحليلات وتخصيص على بياناتك، بأدوات من غير اشتراكات إضافية.</p>
+  <p class="gym-intro" id="activity-intro">المجاني: ٨ حلول لمشاكل يومية. المدفوع: ٦ تحليلات وتخصيص على بياناتك، بأدوات من غير اشتراكات إضافية.</p>
   <label for="gym-filter">نوع الحل</label>
   <select id="gym-filter"><option value="all">الكل</option><option value="free">مجاني</option><option value="paid">مدفوع</option></select>
   <p id="gym-count" role="status"></p>
@@ -94,7 +94,7 @@ if ('serviceWorker' in navigator) {
   });
 }
 </script>
-<footer class="build-stamp" id="app-version" title="رقم النسخة اللي شغالة عندك دلوقتي">الإصدار <bdi dir="ltr">2026-12-19-1650</bdi> · بناء ١٩ ديسمبر</footer>
+<footer class="build-stamp" id="app-version" title="رقم النسخة اللي شغالة عندك دلوقتي">الإصدار <bdi dir="ltr">2026-12-19-1700</bdi> · بناء ١٩ ديسمبر</footer>
 
 </body>
 </html>
