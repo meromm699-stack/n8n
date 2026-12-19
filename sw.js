@@ -2,9 +2,9 @@
 // Cache names are prefixed with 'wfgen-shell-' so this worker only ever deletes its own caches,
 // never another app's caches on the same origin (github.io).
 const PREFIX = 'wfgen-shell-';
-const VERSION = '2026-12-18-23';
+const VERSION = '2026-12-19-01';
 const CACHE = PREFIX + VERSION;
-const SHELL = ['./', './index.html', './app.css', './app.js', './engine.js'];
+const SHELL = ['./', './index.html', './app.css', './app.js', './engine.js', './gym-catalog.js'];
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();

@@ -1,0 +1,253 @@
+{
+  "name": "جيم 07 | نقص تغطية الورديات",
+  "nodes": [
+    {
+      "id": "3cd0e988-9e9e-43eb-81f7-4136e0c20f0b",
+      "name": "تجربة يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        -40,
+        -20
+      ]
+    },
+    {
+      "id": "51253bab-a1db-4014-8966-fe7195c66da5",
+      "name": "تقرير يومي ٩ صباحًا",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "position": [
+        -40,
+        120
+      ]
+    },
+    {
+      "id": "b8f3b2e0-5615-409f-b7e5-dc715f2da317",
+      "name": "الإعداد",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const demo=true;\nconst demoCase='full'; // full: حالة مستحقة / quiet: حالة عادية / empty: شيت فاضي\nconst sheetId='PUT_SHEET_ID_HERE';\nconst tab=\"الورديات\";\nconst limit=7;\nif(!demo && !/^[A-Za-z0-9_-]{15,}$/.test(sheetId.startsWith('PUT_')?'':sheetId)) throw new Error('حطي آيدي شيت جوجل في نود الإعداد قبل تشغيل البيانات الحقيقية.');\nif(!Number.isFinite(limit)||limit<=0||!tab.trim())throw new Error('راجعي اسم التاب وحد التنبيه في نود الإعداد.');\nreturn [{json:{demo,demoCase,sheetId,tab,limit}}];"
+      },
+      "position": [
+        180,
+        40
+      ]
+    },
+    {
+      "id": "d1665a21-d251-4685-b580-226dd89f9ca7",
+      "name": "في وضع تجربة؟",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d9d4f13b-7ee4-42b4-a722-50a8877e4e5e",
+              "leftValue": "={{ $json.demo }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "position": [
+        410,
+        40
+      ]
+    },
+    {
+      "id": "a7368166-d88c-4eaa-8673-a2af9ab6ad0a",
+      "name": "بيانات تجربة",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const today=DateTime.now().setZone('Africa/Cairo').startOf('day');\nconst shift=n=>today.plus({days:n}).toISODate();\nconst tests=[{json:{caseName:'حالة مستحقة',rows:[{ 'ميعاد الوردية':shift(2),'اسم الوردية':'مساء تجربة','العدد المطلوب':4,'العدد المؤكد':2 },{ 'ميعاد الوردية':shift(1),'اسم الوردية':'صباح تجربة','العدد المطلوب':3,'العدد المؤكد':3 }]}},{json:{caseName:'يوم من غير حالات',rows:[{ 'ميعاد الوردية':shift(1),'اسم الوردية':'صباح تجربة','العدد المطلوب':3,'العدد المؤكد':3 }]}},{json:{caseName:'جدول فاضي',rows:[]}}];\nconst choices={full:0,quiet:1,empty:2};\nconst mode=$('الإعداد').first().json.demoCase;\nif(!Object.keys(choices).includes(mode))throw new Error('اختاري full أو quiet أو empty في الإعداد.');\nreturn [tests[choices[mode]]];"
+      },
+      "position": [
+        630,
+        -40
+      ]
+    },
+    {
+      "id": "d623ce28-9c1f-4649-892c-80f7ee6fb8ed",
+      "name": "قراءة شيت جوجل",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $json.sheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $json.tab }}",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "position": [
+        630,
+        120
+      ],
+      "disabled": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "fb202757-5fb7-40ba-84a6-0997a63360f6",
+      "name": "النتيجة",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const today=DateTime.now().setZone('Africa/Cairo').startOf('day');\nconst shift=n=>today.plus({days:n}).toISODate();\nconst config=$('الإعداد').first().json;\nconst limit=config.limit;\nconst keys=[\"ميعاد الوردية\",\"اسم الوردية\",\"العدد المطلوب\",\"العدد المؤكد\"];\nconst norm=x=>String(x??'').trim().replace(/[٠-٩]/g,ch=>'٠١٢٣٤٥٦٧٨٩'.indexOf(ch)).replace('٫','.');\nconst num=x=>{const s=norm(x);return /^-?\\d+(?:\\.\\d+)?$/.test(s)?Number(s):NaN;};\nconst days=x=>{const s=norm(x);if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(s))return NaN;const d=DateTime.fromISO(s,{zone:'Africa/Cairo'});return d.isValid?Math.round(d.diff(today,'days').days):NaN;};\nfunction detect(r){ const d=days(r['ميعاد الوردية']),a=num(r['العدد المطلوب']),b=num(r['العدد المؤكد']); if(d>=0&&d<=limit&&b>=0&&a>b)return {وردية:r['اسم الوردية'],تاريخ:r['ميعاد الوردية'],ناقص:a-b}; }\nfunction report(input){\nconst rows=input.filter(r=>Object.keys(r).some(k=>k!=='row_number'&&norm(r[k])));\nif(rows.length && !keys.every(k=>Object.keys(rows[0]).includes(k)))throw new Error('عناوين أعمدة الشيت مش مطابقة للمكتوب في الملاحظة.');\nconst ignored=rows.filter(r=>!keys.every(k=>norm(r[k]))).length;\nconst result=rows.filter(r=>keys.every(k=>norm(r[k]))).map(detect).filter(Boolean);\nconst message=result.length? 'عدد الحالات: '+result.length+' / '+\"ورديات قريبة ينقصها أفراد حسب الأعداد اللي في الشيت\" : ignored ? 'مفيش حالات مؤكدة؛ فيه صفوف ناقصة محتاجة مراجعة.' : rows.length ? \"مفيش ورديات فيها نقص النهاردة.\" : 'الشيت فاضي: مفيش صفوف للمراجعة.';\nreturn {تقرير:message,عدد:result.length,صفوف_ناقصة:ignored,حالات:result.slice(0,100),صفوف_معروضة_بحد_أقصى:100};\n}\nif(config.demo){return $input.all().map(item=>({json:{وضع:'تجربة',حالة_الاختبار:item.json.caseName,...report(item.json.rows)}}));}\nif (!$('قراءة شيت جوجل').isExecuted) throw new Error('افتحي نود قراءة شيت جوجل واربطي الحساب الأول.');\nreturn [{json:{وضع:'قراءة الشيت',...report($input.all().map(i=>i.json))}}];"
+      },
+      "position": [
+        850,
+        40
+      ]
+    },
+    {
+      "id": "f8ef5209-c6f5-4e7f-aabe-abb7d4a627ba",
+      "name": "اقري الأول",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "content": "## ١. نقص تغطية الورديات\nصعوبة التوظيف وتغطية فريق الشغل.\nالنقص يقلل التغطية في الأوقات اللي فيها طلب.\n\n**الناتج:** ورديات قريبة ينقصها أفراد حسب الأعداد اللي في الشيت. التقرير يظهر في «النتيجة». لا إرسال خارجي ولا تعديل للشيت.\n\n## ٢. التجربة من غير حساب\n1. سيبي وضع التجربة شغال و«قراءة شيت جوجل» مقفولة.\n2. اضغطي Execute workflow وافتحي «النتيجة».\n3. شوفي الحالة المستحقة. غيّري demoCase في «الإعداد» إلى quiet ليوم من غير حاجة مستحقة، أو empty لشيت فاضي، وشغّلي مرة تانية.\n\n**لو مفيش حاجة النهاردة:** يظهر «مفيش ورديات فيها نقص النهاردة» أو «الشيت فاضي». مش هيسكت أو يبعت حاجة.\n\n[مصدر المشكلة](https://xplorgym.co.uk/wp-content/uploads/2025/08/Xplor-Gym-UK-UK-Gym-Operator-Insights-Report-2025.pdf)",
+        "height": 520,
+        "width": 570,
+        "color": 4
+      },
+      "position": [
+        -40,
+        -530
+      ]
+    },
+    {
+      "id": "9134d09d-9bdc-46b1-9920-5ed3e5a82ed7",
+      "name": "طريقة التوصيل",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "content": "## ٣. التوصيل الحقيقي\n**محتاج إيه؟** حساب جوجل عندك وآيدي الشيت واسم التاب. وضع التجربة مش محتاج حساب أو مفتاح.\n\n**فيه حاجة بفلوس؟ لأ.** مفيش نود مدفوعة ولا ذكاء اصطناعي؛ قراءة الشيت ضمن حدود خدمة جوجل، من غير اشتراك إضافي.\n\n**حساب جوجل:** في «قراءة شيت جوجل» اختاري اعتماد Google Sheets OAuth2 عندك.\n\n**آيدي الشيت:** في «الإعداد» استبدلي PUT_SHEET_ID_HERE بالجزء بين /d/ و /edit من رابط الشيت.\n\n**اسم التاب:** اكتبي الورديات في «الإعداد» أو استخدمي تاب بنفس الاسم.\n\n**أول صف في التاب:** ميعاد الوردية، اسم الوردية، العدد المطلوب، العدد المؤكد. التواريخ نص بصيغة YYYY-MM-DD والأرقام بدون عملة.\n\n**حد التنبيه:** الفترة بالأيام قبل الوردية = 7؛ ممكن تعدليه في «الإعداد».\n\n1. شغّلي نود القراءة وخلي demo = false في «الإعداد».\n2. جرّبي بشيت فيه صف وهمي أولًا. افتحي «النتيجة» وتأكدي إنه ظهر.\n3. الورك فلو يفضل غير مفعّل لحد قرارك. لو فعّلتيه، بيعمل تقرير يومي ٩ صباحًا بتوقيت القاهرة.",
+        "height": 610,
+        "width": 570,
+        "color": 5
+      },
+      "position": [
+        570,
+        -570
+      ]
+    }
+  ],
+  "connections": {
+    "تجربة يدوي": {
+      "main": [
+        [
+          {
+            "node": "الإعداد",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "تقرير يومي ٩ صباحًا": {
+      "main": [
+        [
+          {
+            "node": "الإعداد",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "الإعداد": {
+      "main": [
+        [
+          {
+            "node": "في وضع تجربة؟",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "في وضع تجربة؟": {
+      "main": [
+        [
+          {
+            "node": "بيانات تجربة",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "قراءة شيت جوجل",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "بيانات تجربة": {
+      "main": [
+        [
+          {
+            "node": "النتيجة",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "قراءة شيت جوجل": {
+      "main": [
+        [
+          {
+            "node": "النتيجة",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Cairo"
+  },
+  "pinData": {}
+}

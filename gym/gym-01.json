@@ -1,0 +1,253 @@
+{
+  "name": "جيم 01 | تجديد الاشتراكات",
+  "nodes": [
+    {
+      "id": "cc08b47f-791e-4a8c-9ec2-ed057e929ced",
+      "name": "تجربة يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        -40,
+        -20
+      ]
+    },
+    {
+      "id": "2ae111b7-876d-423c-bc58-78eef7eb3243",
+      "name": "تقرير يومي ٩ صباحًا",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "position": [
+        -40,
+        120
+      ]
+    },
+    {
+      "id": "960e4258-3d54-4aa8-95ea-76833193e4ef",
+      "name": "الإعداد",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const demo=true;\nconst demoCase='full'; // full: حالة مستحقة / quiet: حالة عادية / empty: شيت فاضي\nconst sheetId='PUT_SHEET_ID_HERE';\nconst tab=\"العضويات\";\nconst limit=7;\nif(!demo && !/^[A-Za-z0-9_-]{15,}$/.test(sheetId.startsWith('PUT_')?'':sheetId)) throw new Error('حطي آيدي شيت جوجل في نود الإعداد قبل تشغيل البيانات الحقيقية.');\nif(!Number.isFinite(limit)||limit<=0||!tab.trim())throw new Error('راجعي اسم التاب وحد التنبيه في نود الإعداد.');\nreturn [{json:{demo,demoCase,sheetId,tab,limit}}];"
+      },
+      "position": [
+        180,
+        40
+      ]
+    },
+    {
+      "id": "8f467ed2-733b-43ed-a502-75e64d6ae29f",
+      "name": "في وضع تجربة؟",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b06586c1-438e-4e73-b199-4e3e5a26f61e",
+              "leftValue": "={{ $json.demo }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "position": [
+        410,
+        40
+      ]
+    },
+    {
+      "id": "75c6b78c-5163-4531-a25f-39f276f26689",
+      "name": "بيانات تجربة",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const today=DateTime.now().setZone('Africa/Cairo').startOf('day');\nconst shift=n=>today.plus({days:n}).toISODate();\nconst tests=[{json:{caseName:'حالة مستحقة',rows:[{ 'رمز العضو':'A-TEST','انتهاء الاشتراك':shift(3),'حالة الاشتراك':'نشط' },{ 'رمز العضو':'B-TEST','انتهاء الاشتراك':shift(15),'حالة الاشتراك':'نشط' }]}},{json:{caseName:'يوم من غير حالات',rows:[{ 'رمز العضو':'B-TEST','انتهاء الاشتراك':shift(15),'حالة الاشتراك':'نشط' }]}},{json:{caseName:'جدول فاضي',rows:[]}}];\nconst choices={full:0,quiet:1,empty:2};\nconst mode=$('الإعداد').first().json.demoCase;\nif(!Object.keys(choices).includes(mode))throw new Error('اختاري full أو quiet أو empty في الإعداد.');\nreturn [tests[choices[mode]]];"
+      },
+      "position": [
+        630,
+        -40
+      ]
+    },
+    {
+      "id": "88bf3c05-7114-41ee-a5fd-26d556e5eda9",
+      "name": "قراءة شيت جوجل",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $json.sheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $json.tab }}",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "position": [
+        630,
+        120
+      ],
+      "disabled": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "9348612c-20e6-40bd-b0d3-8efa9e4b5181",
+      "name": "النتيجة",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const today=DateTime.now().setZone('Africa/Cairo').startOf('day');\nconst shift=n=>today.plus({days:n}).toISODate();\nconst config=$('الإعداد').first().json;\nconst limit=config.limit;\nconst keys=[\"رمز العضو\",\"انتهاء الاشتراك\",\"حالة الاشتراك\"];\nconst norm=x=>String(x??'').trim().replace(/[٠-٩]/g,ch=>'٠١٢٣٤٥٦٧٨٩'.indexOf(ch)).replace('٫','.');\nconst num=x=>{const s=norm(x);return /^-?\\d+(?:\\.\\d+)?$/.test(s)?Number(s):NaN;};\nconst days=x=>{const s=norm(x);if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(s))return NaN;const d=DateTime.fromISO(s,{zone:'Africa/Cairo'});return d.isValid?Math.round(d.diff(today,'days').days):NaN;};\nfunction detect(r){ const d=days(r['انتهاء الاشتراك']); if(r['حالة الاشتراك']==='نشط'&&d>=0&&d<=limit)return {رمز:r['رمز العضو'],موعد:r['انتهاء الاشتراك'],أيام_متبقية:d}; }\nfunction report(input){\nconst rows=input.filter(r=>Object.keys(r).some(k=>k!=='row_number'&&norm(r[k])));\nif(rows.length && !keys.every(k=>Object.keys(rows[0]).includes(k)))throw new Error('عناوين أعمدة الشيت مش مطابقة للمكتوب في الملاحظة.');\nconst ignored=rows.filter(r=>!keys.every(k=>norm(r[k]))).length;\nconst result=rows.filter(r=>keys.every(k=>norm(r[k]))).map(detect).filter(Boolean);\nconst message=result.length? 'عدد الحالات: '+result.length+' / '+\"اشتراكات محتاجة متابعة للتجديد\" : ignored ? 'مفيش حالات مؤكدة؛ فيه صفوف ناقصة محتاجة مراجعة.' : rows.length ? \"مفيش اشتراكات قربت تخلص النهاردة.\" : 'الشيت فاضي: مفيش صفوف للمراجعة.';\nreturn {تقرير:message,عدد:result.length,صفوف_ناقصة:ignored,حالات:result.slice(0,100),صفوف_معروضة_بحد_أقصى:100};\n}\nif(config.demo){return $input.all().map(item=>({json:{وضع:'تجربة',حالة_الاختبار:item.json.caseName,...report(item.json.rows)}}));}\nif (!$('قراءة شيت جوجل').isExecuted) throw new Error('افتحي نود قراءة شيت جوجل واربطي الحساب الأول.');\nreturn [{json:{وضع:'قراءة الشيت',...report($input.all().map(i=>i.json))}}];"
+      },
+      "position": [
+        850,
+        40
+      ]
+    },
+    {
+      "id": "ac08c8b5-f0ec-4d6a-913e-e978960a9cf4",
+      "name": "اقري الأول",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "content": "## ١. تجديد الاشتراكات\nاشتراكات بتقرب تخلص من غير متابعة.\nلو المتابعة اتأخرت، ممكن العضو يوقف بدل ما يجدّد.\n\n**الناتج:** اشتراكات محتاجة متابعة للتجديد. التقرير يظهر في «النتيجة». لا إرسال خارجي ولا تعديل للشيت.\n\n## ٢. التجربة من غير حساب\n1. سيبي وضع التجربة شغال و«قراءة شيت جوجل» مقفولة.\n2. اضغطي Execute workflow وافتحي «النتيجة».\n3. شوفي الحالة المستحقة. غيّري demoCase في «الإعداد» إلى quiet ليوم من غير حاجة مستحقة، أو empty لشيت فاضي، وشغّلي مرة تانية.\n\n**لو مفيش حاجة النهاردة:** يظهر «مفيش اشتراكات قربت تخلص النهاردة» أو «الشيت فاضي». مش هيسكت أو يبعت حاجة.\n\n[مصدر المشكلة](https://www.healthandfitness.org/2025-fitness-industry-benchmarking-report/)",
+        "height": 520,
+        "width": 570,
+        "color": 4
+      },
+      "position": [
+        -40,
+        -530
+      ]
+    },
+    {
+      "id": "63c310db-0a20-441e-88ab-a3f087bed496",
+      "name": "طريقة التوصيل",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "content": "## ٣. التوصيل الحقيقي\n**محتاج إيه؟** حساب جوجل عندك وآيدي الشيت واسم التاب. وضع التجربة مش محتاج حساب أو مفتاح.\n\n**فيه حاجة بفلوس؟ لأ.** مفيش نود مدفوعة ولا ذكاء اصطناعي؛ قراءة الشيت ضمن حدود خدمة جوجل، من غير اشتراك إضافي.\n\n**حساب جوجل:** في «قراءة شيت جوجل» اختاري اعتماد Google Sheets OAuth2 عندك.\n\n**آيدي الشيت:** في «الإعداد» استبدلي PUT_SHEET_ID_HERE بالجزء بين /d/ و /edit من رابط الشيت.\n\n**اسم التاب:** اكتبي العضويات في «الإعداد» أو استخدمي تاب بنفس الاسم.\n\n**أول صف في التاب:** رمز العضو، انتهاء الاشتراك، حالة الاشتراك. التواريخ نص بصيغة YYYY-MM-DD والأرقام بدون عملة.\n\n**حد التنبيه:** الفترة بالأيام قبل الانتهاء = 7؛ ممكن تعدليه في «الإعداد».\n\n1. شغّلي نود القراءة وخلي demo = false في «الإعداد».\n2. جرّبي بشيت فيه صف وهمي أولًا. افتحي «النتيجة» وتأكدي إنه ظهر.\n3. الورك فلو يفضل غير مفعّل لحد قرارك. لو فعّلتيه، بيعمل تقرير يومي ٩ صباحًا بتوقيت القاهرة.",
+        "height": 610,
+        "width": 570,
+        "color": 5
+      },
+      "position": [
+        570,
+        -570
+      ]
+    }
+  ],
+  "connections": {
+    "تجربة يدوي": {
+      "main": [
+        [
+          {
+            "node": "الإعداد",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "تقرير يومي ٩ صباحًا": {
+      "main": [
+        [
+          {
+            "node": "الإعداد",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "الإعداد": {
+      "main": [
+        [
+          {
+            "node": "في وضع تجربة؟",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "في وضع تجربة؟": {
+      "main": [
+        [
+          {
+            "node": "بيانات تجربة",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "قراءة شيت جوجل",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "بيانات تجربة": {
+      "main": [
+        [
+          {
+            "node": "النتيجة",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "قراءة شيت جوجل": {
+      "main": [
+        [
+          {
+            "node": "النتيجة",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Cairo"
+  },
+  "pinData": {}
+}

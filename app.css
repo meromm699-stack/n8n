@@ -128,3 +128,31 @@ details.card[open] > summary::before{transform:rotate(90deg)}
 details.card[open] > summary{margin-bottom:10px}
 details.more{border:1px dashed var(--line,#333);border-radius:12px;padding:10px 12px;margin-top:12px}
 details.more > summary{cursor:pointer;font-weight:700;font-size:15px;color:var(--muted,#9aa)}
+
+/* Gym catalog, kept separate from the original generator flow. */
+[hidden]{display:none!important}
+.gym-switch,.gym-wrap{max-width:1040px;margin-inline:auto;padding-inline:24px}
+.gym-switch{display:flex;gap:8px;margin-top:16px}
+.gym-switch button{min-height:44px;padding:6px 14px;font:inherit;font-weight:700;color:var(--brand);background:#fff;border:1px solid #bbd7ce;border-radius:10px;cursor:pointer}
+.gym-switch button[aria-pressed=true]{color:#fff;background:var(--brand);border-color:var(--brand)}
+.gym-wrap{padding-top:16px;padding-bottom:25px}
+.gym-wrap h2{margin:0 0 5px;font-size:25px;line-height:1.35}
+.gym-intro,.gym-footnote,.gym-small{color:var(--muted);margin:5px 0 12px}
+.gym-wrap label{display:block;font-weight:700;margin:8px 0 4px}
+.gym-wrap select{font:inherit;min-height:44px;padding:5px 10px;background:#fff;border:1px solid #a9beb5;border-radius:8px;color:var(--ink);width:min(100%,330px)}
+#gym-count{color:var(--muted);margin:8px 0}
+.gym-card{margin-top:8px;border:1px solid #d4e0d9;background:#fff;border-radius:11px;overflow:hidden}
+.gym-card summary{min-height:48px;display:flex;gap:8px;align-items:center;padding:10px 12px;color:var(--ink);font-size:1em;list-style:none}
+.gym-card summary::-webkit-details-marker{display:none}
+.gym-card summary::before{content:'▸';color:var(--brand);flex:none}
+.gym-card[open] summary::before{transform:rotate(90deg)}
+.gym-title{font-weight:700;flex:1;min-width:0}
+.gym-badge{color:#115441;background:#e6f3ec;border-radius:999px;line-height:1.5;padding:2px 8px;font-size:.8em;font-weight:700;white-space:nowrap}
+.gym-badge.premium{color:#774315;background:#ffefd9}
+.gym-card-body{border-top:1px solid #e2ebe5;padding:8px 12px 12px}.gym-card-body p{margin:6px 0}
+.gym-example{background:#f2f7f3;border-radius:7px;padding:6px 8px}
+.gym-actions,.gym-refs{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
+.gym-link{color:#125d4c;font-weight:700;line-height:1.6}
+.gym-actions .gym-link{padding:7px 10px;border:1px solid #c0d8cc;border-radius:8px}
+.gym-footnote{margin-top:12px}
+@media(max-width:430px){.gym-switch,.gym-wrap{padding-inline:12px}.gym-switch button{flex:1;padding-inline:5px}.gym-wrap h2{font-size:22px}.gym-wrap select{width:100%}}
