@@ -39,6 +39,8 @@ function renderActivities(){
   if(open){const first=list.querySelector('.picker-option');if(first)first.focus();}
  });
  wrap.append(btn,list); grid.append(wrap);
+ const lead=$('activities-lead');
+ if(lead){const n=activities.filter(a=>a.live).length;lead.textContent=n.toLocaleString('ar-EG')+' أنشطة جاهزة ومتجرّبة. اختاري نشاطك وشوفي مشاكله.';}
 }
 function setPickerLabel(){
  const el=$('picker-label'); if(!el)return;
