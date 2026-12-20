@@ -74,18 +74,52 @@ function display(){
  const items=pool.filter(r=>filter.value==='all'||r.paid===(filter.value==='paid'));
  $('gym-count').textContent=items.length.toLocaleString('ar-EG')+' حل';
  const list=$('gym-items'); list.replaceChildren();
+ const G=window.WF_GUIDES||{};
  items.forEach(row=>{
+  const g=G[row.name];
   const d=make('details',null,'gym-card'), sum=make('summary');
-  sum.append(make('span',row.title,'gym-title'),make('span',row.paid?'مدفوع':'مجاني',row.paid?'gym-badge premium':'gym-badge'));
+  const head=make('span',null,'gym-title');
+  head.append(document.createTextNode(row.title));
+  if(g&&g.what){head.append(make('span',g.what,'gym-sub'));}
+  sum.append(head,make('span',row.paid?'مدفوع':'مجاني',row.paid?'gym-badge premium':'gym-badge'));
   d.append(sum);
   const body=make('div',null,'gym-card-body');
-  if(row.problem) body.append(make('p',row.problem+'؛ '+row.impact));
-  body.append(make('p','اسم الورك فلو: '+row.name),make('p','بيانات الشيت المطلوبة: '+row.data),make('p','في التجربة: '+row.example+'.','gym-example'));
+  if(g){
+   body.append(make('p','بيعمل إيه: '+g.what+' — '+g.why,'gym-what'));
+   const cols=(g.columns||[]).join('، ');
+   body.append(make('p','مين يستخدمه وإمتى: أي '+act.name+' عنده شيت فيه ('+cols+'). بيشتغل '+g.when+'، أو بإيدك من زرار التجربة.'));
+   if(g.outcome) body.append(make('p','الناتج: '+g.outcome,'gym-out'));
+   if(g.empty) body.append(make('p','لو مفيش حاجة النهاردة: '+g.empty,'gym-example'));
+   const nd=make('details',null,'gym-more');
+   nd.append(make('summary','كل خانة جوه الورك فلو ('+g.nodes.length.toLocaleString('ar-EG')+')'));
+   const ul=make('ul',null,'gym-nodes');
+   g.nodes.forEach(n=>{const li=make('li');li.append(make('b',n.n),document.createTextNode(' — '+n.does));li.append(make('span',n.fill,'gym-fill'));ul.append(li);});
+   nd.append(ul); body.append(nd);
+   const sd=make('details',null,'gym-more');
+   sd.append(make('summary','خطوات التشغيل على السرفر ('+g.steps.length.toLocaleString('ar-EG')+')'));
+   const ol=make('ol',null,'gym-steps');
+   g.steps.forEach(x=>ol.append(make('li',x)));
+   sd.append(ol); body.append(sd);
+   if(g.creds&&g.creds.length){
+    const cw=make('div',null,'gym-cred');
+    cw.append(make('b','التوصيل المطلوب: '));
+    cw.append(document.createTextNode(g.creds.map(c=>c.name).join(' + ')+' — '+g.creds[0].why+'.'));
+    if(g.need) cw.append(make('span',g.need,'gym-fill'));
+    body.append(cw);
+   }
+   if(g.money) body.append(make('p','فيه حاجة بفلوس؟ '+g.money+' مفيش نود مدفوعة ولا اشتراك إضافي.','gym-small'));
+   body.append(make('p','اسم الورك فلو: '+row.name,'gym-small'));
+  }else{
+   if(row.problem) body.append(make('p',row.problem+'؛ '+row.impact));
+   body.append(make('p','اسم الورك فلو: '+row.name),make('p','بيانات الشيت المطلوبة: '+row.data),make('p','في التجربة: '+row.example+'.','gym-example'));
+   body.append(make('p','ده مدفوع. الوصف والبيانات جاهزين، والشرح الكامل وملف الورك فلو لسه بيتجهزوا — مش جاهزين للبيع دلوقتي.','gym-small'));
+  }
   if(row.json){const actions=make('div',null,'gym-actions');actions.append(link('نزّل ملف n8n',row.json,true),link('طريقة التركيب (PDF)',row.pdf,false));body.append(actions,make('p','الملف للتنزيل والاستيراد. مفيش رابط مباشر على السرفر لسه.','gym-small'));}
   else{body.append(make('p','معاينة. رابط الوصول والتخصيص مش متاحين من الصفحة دي.','gym-small'));}
   d.append(body);list.append(d);
  });
 }
+
 function show(view){
  home.hidden=view!=='home'; activityView.hidden=view!=='activity'; generatorView.hidden=view!=='generator';
  if(view==='home'){
