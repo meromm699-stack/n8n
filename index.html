@@ -93,5 +93,44 @@ if ('serviceWorker' in navigator) {
 </script>
 <footer class="build-stamp" id="app-version" title="رقم النسخة اللي شغالة عندك دلوقتي">الإصدار <bdi dir="ltr">2026-12-19-2800</bdi> · بناء ١٩ ديسمبر</footer>
 
+<script id="hm-auto-update">
+(function(){
+  var BUILD='20261220-0320';
+  window.__HM_BUILD=BUILD;
+  var KEY='hm_build_seen';
+  function bar(msg){
+    var b=document.getElementById('hm-upd-bar');
+    if(!b){
+      b=document.createElement('div'); b.id='hm-upd-bar';
+      b.style.cssText='position:fixed;inset-inline:0;bottom:0;z-index:2147483647;display:flex;gap:10px;align-items:center;justify-content:center;padding:10px 14px;background:#123a2e;color:#fff;font:600 14px/1.5 system-ui,-apple-system,Segoe UI,Tahoma,sans-serif;box-shadow:0 -6px 20px rgba(0,0,0,.18)';
+      document.body.appendChild(b);
+    }
+    b.textContent=msg||'فيه نسخة أحدث من التطبيق';
+    var btn=document.createElement('button');
+    btn.textContent='اتحدّث';
+    btn.style.cssText='font:700 14px system-ui,Tahoma,sans-serif;padding:7px 16px;border:0;border-radius:999px;background:#fff;color:#123a2e;cursor:pointer';
+    btn.onclick=function(){ reload(true); };
+    b.appendChild(btn);
+  }
+  function reload(force){
+    try{ sessionStorage.setItem(KEY,BUILD); }catch(e){}
+    var u=location.pathname+'?v='+Date.now()+location.hash;
+    location.replace(u);
+  }
+  function check(){
+    fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(d){
+      if(!d||!d.build||d.build===BUILD) return;
+      var seen=null; try{ seen=sessionStorage.getItem(KEY); }catch(e){}
+      if(seen===d.build){ bar('فيه نسخة أحدث — دوس اتحدّث'); return; }
+      bar('بنجدّد النسخة…');
+      try{ sessionStorage.setItem(KEY,d.build); }catch(e){}
+      setTimeout(function(){ reload(); },600);
+    }).catch(function(){});
+  }
+  setTimeout(check,4000);
+  setInterval(check,45000);
+  document.addEventListener('visibilitychange',function(){ if(!document.hidden) check(); });
+})();
+</script>
 </body>
 </html>
