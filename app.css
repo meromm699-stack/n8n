@@ -157,6 +157,24 @@ details.more > summary{cursor:pointer;font-weight:700;font-size:15px;color:var(-
 .gym-actions .gym-link{padding:7px 10px;border:1px solid #c0d8cc;border-radius:8px}
 .gym-footnote{margin-top:12px}
 
+
+/* ===== شرح كل ورك فلو ===== */
+.gym-sub{display:block;font-weight:400;color:var(--muted);font-size:.84em;margin-top:2px;line-height:1.45}
+.gym-card summary{align-items:flex-start}
+.gym-what{font-weight:700}
+.gym-more{margin:8px 0;border:1px solid #e2ebe5;border-radius:9px;background:#fafcfb;overflow:hidden}
+.gym-more>summary{padding:9px 11px;font-weight:700;cursor:pointer;color:#125d4c;list-style:none;min-height:44px;display:flex;align-items:center}
+.gym-more>summary::-webkit-details-marker{display:none}
+.gym-more>summary::before{content:'▸';color:var(--brand);margin-inline-end:7px}
+.gym-more[open]>summary::before{content:'▾'}
+.gym-nodes{list-style:none;margin:0;padding:0 11px 10px}
+.gym-nodes li{padding:8px 0;border-top:1px solid #eaf1ec;line-height:1.6}
+.gym-fill{display:block;color:var(--muted);font-size:.92em;margin-top:3px}
+.gym-steps{margin:0;padding:0 26px 10px 11px;line-height:1.75}
+.gym-steps li{margin:6px 0}
+.gym-cred{background:#f2f7f3;border-radius:8px;padding:9px 11px;margin:8px 0;line-height:1.6}
+.gym-out{background:#f2f7f3;border-radius:7px;padding:6px 8px}
+
 /* ===== اختيار النشاط: مربع واحد بيفتح ويقفل ===== */
 .activity-picker{position:relative;margin:12px 0 4px;max-width:520px}
 .picker-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px;background:#fff;border:1px solid #9ecdc2;border-radius:14px;padding:12px 16px;font:inherit;font-weight:700;font-size:16px;color:#123a2e;cursor:pointer;box-shadow:var(--shadow)}
