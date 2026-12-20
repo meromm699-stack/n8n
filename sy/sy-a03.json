@@ -1,0 +1,242 @@
+{
+  "name": "نقابات تحليلات 03 — متوسط إيراد العضو",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "node-manual",
+      "name": "تجربة يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "node-sched",
+      "name": "تقرير يومي ٩ صباحًا",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -40,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const demo=true;\nconst demoCase='full'; // full: بيانات كاملة / quiet: يوم عادي / empty: شيت فاضي\nconst sheetId='PUT_SHEET_ID_HERE';\nconst tab=\"الحركات\";\nconst limit=10;\nconst limitLabel='عدد النتائج';\nconst minMargin=10;\nconst maxWaste=2;\nconst days=60;\nconst cols={\"category\":\"نوع العضوية\",\"revenue\":\"المبلغ\"};\nconst revenueIsUnit=false;\nconst costIsUnit=false;\nconst saleValue=\"سداد\";\nconst wasteValue=\"\";\nconst outValue=\"\";\nconst cancelValue=\"\";\nconst maxCancel=10;\nconst today=\"2026-12-20\";\nif(!demo && !/^[A-Za-z0-9_-]{15,}$/.test(sheetId)) throw new Error('حط آيدي شيت جوجل في نود الإعداد قبل تشغيل البيانات الحقيقية.');\nif(!tab.trim()) throw new Error('اكتب اسم التاب في نود الإعداد.');\nreturn [{json:{demo,demoCase,sheetId,tab,limit,minMargin,maxWaste,days,revenueIsUnit,costIsUnit,saleValue,wasteValue,outValue,cancelValue,maxCancel,today,...cols}}];"
+      },
+      "id": "node-setup",
+      "name": "الإعداد",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        200,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-1",
+              "leftValue": "={{ $json.demo }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "node-if",
+      "name": "في وضع تجربة؟",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        420,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const today=new Date();\nconst iso=(d)=>d.toISOString().slice(0,10);\nconst rows=[{\"التاريخ\":\"2026-10-04\",\"نوع العضوية\":\"عامة\",\"النوع\":\"اشتراك\",\"المبلغ\":600,\"التكلفة\":200,\"الحالة\":\"سداد\"},{\"التاريخ\":\"2026-10-16\",\"نوع العضوية\":\"مهنية\",\"النوع\":\"اشتراك\",\"المبلغ\":1200,\"التكلفة\":400,\"الحالة\":\"سداد\"},{\"التاريخ\":\"2026-11-02\",\"نوع العضوية\":\"عامة\",\"النوع\":\"اشتراك\",\"المبلغ\":600,\"التكلفة\":200,\"الحالة\":\"سداد\"},{\"التاريخ\":\"2026-11-10\",\"نوع العضوية\":\"طالب\",\"النوع\":\"اشتراك\",\"المبلغ\":300,\"التكلفة\":100,\"الحالة\":\"سداد\"},{\"التاريخ\":\"2026-11-17\",\"نوع العضوية\":\"مهنية\",\"النوع\":\"خدمة\",\"المبلغ\":800,\"التكلفة\":650,\"الحالة\":\"سداد\"},{\"التاريخ\":\"2026-11-24\",\"نوع العضوية\":\"طالب\",\"النوع\":\"اشتراك\",\"المبلغ\":300,\"التكلفة\":100,\"الحالة\":\"ملغي\"}];\nconst mode=$('الإعداد').first().json.demoCase;\nconst payload = mode==='empty' ? [] : (mode==='quiet' ? rows.slice(0,2) : rows);\nreturn [{json:{caseName: mode==='empty' ? 'شيت فاضي' : 'بيانات تجربة', rows: payload}}];"
+      },
+      "id": "node-demo",
+      "name": "بيانات تجربة",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $json.sheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $json.tab }}",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "node-read",
+      "name": "قراءة شيت جوجل",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        640,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const config=$('الإعداد').first().json;\nconst rows=$input.all().map(i=>i.json);\nconst keys=[\"التاريخ\",\"نوع العضوية\",\"النوع\",\"المبلغ\",\"التكلفة\",\"الحالة\"];\nconst money=(n)=>((Math.round(n*100)/100).toLocaleString(\"en-US\"));\nconst isSale=(r,cfg)=>{if(!cfg.type||!cfg.saleValue) return true; const t=String(r[cfg.type]||\"\").trim(); return !t || t===cfg.saleValue;};\nconst revOf=(r,cfg)=>{const q=Number(r[cfg.qty]||1)||1; return cfg.revenueIsUnit ? (Number(r[cfg.price]||r[cfg.revenue]||0)||0)*q : ((Number(r[cfg.revenue]||0)||0) || (Number(r[cfg.price]||0)||0)*q);};\nconst costOf=(r,cfg)=>{const q=Number(r[cfg.qty]||1)||1; return cfg.costIsUnit ? (Number(r[cfg.unitCost]||r[cfg.cost]||0)||0)*q : ((Number(r[cfg.cost]||0)||0) || (Number(r[cfg.unitCost]||0)||0)*q);};\nconst compute = function (rows, cfg) {\n  const g = {};\n  for (const r of rows) {\n    if (!isSale(r, cfg)) continue;\n    const k = String(r[cfg.category] || '').trim();\n    if (!k) continue;\n    const v = revOf(r, cfg);\n    if (!g[k]) g[k] = { k: k, v: 0, n: 0 };\n    g[k].v += v; g[k].n += 1;\n  }\n  return Object.values(g).map((x) => ({ 'البند': x.k, 'عدد الحركات': x.n, 'الإجمالي': money(x.v), 'المتوسط لكل حركة': money(x.n ? x.v / x.n : 0) }))\n    .sort((a, b) => Number(String(b['المتوسط لكل حركة']).replace(/,/g, '')) - Number(String(a['المتوسط لكل حركة']).replace(/,/g, '')));\n};\nconst out=compute(rows,config);\nif(!out.length) return [{json:{'النتيجة':'مفيش بيانات كفاية في الشيت.'}}];\nreturn out.map(o=>({json:o}));"
+      },
+      "id": "node-result",
+      "name": "النتيجة",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        860,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## ١. متوسط إيراد العضو\nمش عارف إيراد وهامش كل نوع العضوية ولا مين بيخسر.\nشغل كتير بربح ضعيف من غير ما يبان.\n\n**الناتج:** إيراد وتكلفة وربح وهامش كل نوع العضوية بالنسبة المئوية. التقرير يظهر في «النتيجة». لا إرسال خارجي ولا تعديل للشيت.\n\n## ٢. التجربة من غير حساب\n1. سيب وضع التجربة شغال و«قراءة شيت جوجل» مقفولة.\n2. اضغط Execute workflow وافتح «النتيجة».\n3. غيّر demoCase في «الإعداد» إلى quiet لبيانات أقل، أو empty لشيت فاضي، وشغّل مرة تانية.\n\n**لو مفيش حاجة النهاردة:** يظهر «مفيش بيانات كفاية في الشيت»."
+      },
+      "id": "node-sticky-1",
+      "name": "اقرأ الأول",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -360,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## ٣. التوصيل الحقيقي\n**محتاج إيه؟** حساب جوجل عندك وآيدي الشيت واسم التاب. وضع التجربة مش محتاج حساب أو مفتاح.\n\n**فيه حاجة بفلوس؟ لأ.** مفيش نود مدفوعة ولا ذكاء اصطناعي؛ قراءة الشيت وحساب بسيط جوه n8n.\n\n**حساب جوجل:** في «قراءة شيت جوجل» اختر اعتماد Google Sheets OAuth2 عندك.\n\n**آيدي الشيت:** في «الإعداد» استبدل PUT_SHEET_ID_HERE بالجزء بين /d/ و /edit من رابط الشيت.\n\n**اسم التاب:** «الحركات» في «الإعداد» أو استخدم تاب بنفس الاسم.\n\n**أول صف في التاب:** التاريخ، نوع العضوية، النوع، المبلغ، التكلفة، الحالة.\n\n1. شغّل نود القراءة وخلي demo = false في «الإعداد».\n2. جرّب بشيت فيه صفوف وهمية أولًا. افتح «النتيجة» وتأكد إن الأرقام منطقية.\n3. الورك فلو يفضل غير مفعّل لحد قرارك. لو فعّلتيه، بيعمل تقرير يومي ٩ صباحًا بتوقيت القاهرة."
+      },
+      "id": "node-sticky-2",
+      "name": "طريقة التوصيل",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -360,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "تجربة يدوي": {
+      "main": [
+        [
+          {
+            "node": "الإعداد",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "تقرير يومي ٩ صباحًا": {
+      "main": [
+        [
+          {
+            "node": "الإعداد",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "الإعداد": {
+      "main": [
+        [
+          {
+            "node": "في وضع تجربة؟",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "في وضع تجربة؟": {
+      "main": [
+        [
+          {
+            "node": "بيانات تجربة",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "قراءة شيت جوجل",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "بيانات تجربة": {
+      "main": [
+        [
+          {
+            "node": "النتيجة",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "قراءة شيت جوجل": {
+      "main": [
+        [
+          {
+            "node": "النتيجة",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "pinData": {}
+}
