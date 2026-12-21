@@ -374,3 +374,226 @@
   if (!demo()) renderStep1();
   window.__state = state;
 })();
+
+/* ===== أداة «صياد العملاء» — بتساعد مروة توصل للعملاء، من غير ما تبعت أي رسالة بنفسها ===== */
+(function () {
+  'use strict';
+
+  var SECTORS = {
+    pharmacy: { label: 'صيدلية', search: 'صيدلية', problem: 'عميل الدوا المزمن بينسى ميعاد إعادة الصرف', offer: 'نظام يبعت تذكير واتساب لعميل الدوا المزمن قبل ما دواه يخلص، والعميل يرد تأكيد أو تأجيل والحالة تتسجل لوحدها، وينبهك بالأصناف اللي قربت تخلص أو صلاحيتها قربت تنتهي', price: 5000, monthly: 900 },
+    salon: { label: 'كوافير / صالون', search: 'صالون كوافير', problem: 'العميلة بتحجز وتنسى المعاد أو ما تجيش', offer: 'نظام يبعت تذكير واتساب قبل المعاد بيوم وقبلها بساعتين، والعميلة ترد تأكيد أو إلغاء، ويرجع العميلة الغايبة من فترة برسالة لطيفة', price: 3000, monthly: 500 },
+    gym: { label: 'جيم', search: 'جيم', problem: 'اشتراك العضو بيخلص وما بيجددش', offer: 'نظام يبعت تذكير واتساب قبل نهاية الاشتراك بأسبوع وقبلها بيومين، والعضو يرد هيجدد أو مش دلوقتي، ويتابع العضو الغايب', price: 3500, monthly: 600 },
+    clinic: { label: 'عيادة', search: 'عيادة', problem: 'المريض بينسى المعاد ومش بييجي', offer: 'نظام يبعت تذكير واتساب قبل الموعد بيوم وقبلها بساعتين، والمريض يرد تأكيد أو إلغاء والحالة تتسجل لوحدها، ويوصلك ملخص بالمواعيد', price: 4000, monthly: 750 },
+    supermarket: { label: 'سوبر ماركت', search: 'سوبر ماركت', problem: 'طلبات واتساب بتتلخبط وتضيع', offer: 'نظام يستقبل طلب العميل على واتساب ويسجله برقم طلب، ويبعت للعميل تأكيد برقمه وحالة طلبه، وينبهك الصبح بالأصناف اللي قربت تخلص', price: 4500, monthly: 900 }
+  };
+
+  function sectorOf(key) { return SECTORS[key] || SECTORS.pharmacy; }
+
+  function searchLinks(sectorKey, area) {
+    var s = sectorOf(sectorKey);
+    var q = s.search + (area ? ' ' + area : '');
+    return [
+      { label: 'خرائط جوجل: ' + q, url: 'https://www.google.com/maps/search/' + encodeURIComponent(q) },
+      { label: 'بحث جوجل عن أرقام عامة: ' + q, url: 'https://www.google.com/search?q=' + encodeURIComponent(q + ' رقم تليفون') }
+    ];
+  }
+
+  function buildMessage(sectorKey, placeName) {
+    var s = sectorOf(sectorKey);
+    var name = (placeName || '').trim();
+    var greet = name ? 'أهلًا بـ' + name + '، ' : 'أهلًا بحضرتك، ';
+    return greet + 'أنا مروة. بعمل ' + s.offer + '. ' +
+      'لو المشكلة دي بتحصل عندكم، أقدر أوري حضرتك مثال عملي في ٥ دقايق من غير أي التزام. تحب أبعت لحضرتك المثال؟';
+  }
+
+  function buildFollowup(sectorKey, placeName) {
+    var s = sectorOf(sectorKey);
+    var name = (placeName || '').trim();
+    return 'أهلًا' + (name ? ' بـ' + name : '') + '، أنا مروة، كنت بعت لحضرتك من كام يوم عن ' + s.problem + ' وإزاي نحلها بتذكير واتساب تلقائي. ' +
+      'لو الوقت مش مناسب دلوقتي مفيش مشكلة خالص، ولو تحب تشوف مثال ٥ دقايق أنا جاهزة في الوقت اللي يناسب حضرتك.';
+  }
+
+  function buildObjection(sectorKey, kind, prices) {
+    var s = sectorOf(sectorKey);
+    var p = (prices && prices[sectorKey]) || s;
+    if (kind === 'expensive') {
+      return 'أنا فاهمة حضرتك، والسعر ده شامل التركيب والتدريب والدعم، مش ملف وخلاص: ' + p.price + ' جنيه تركيب مرة واحدة و' + p.monthly + ' جنيه شهريًا، وتكلفة رسايل واتساب على حضرتك حسب الاستخدام. ' +
+        'لو رجع عميل واحد بس كل شهر بسبب التذكير، النظام غطى تكلفته. وممكن نبدأ بجزء واحد صغير الأول وتشوف النتيجة بنفسك قبل ما نكمل.';
+    }
+    return 'تمام، دي التفاصيل ببساطة: ' + s.offer + '. التركيب ' + p.price + ' جنيه مرة واحدة شامل الإعداد والتدريب، و' + p.monthly + ' جنيه شهريًا دعم ومتابعة، وتكلفة رسايل واتساب على حضرتك حسب الاستخدام. ' +
+      'بنبدأ بعربون، وبنجرب على رقمي الأول قبل أي عميل، وبعدين نفعّل عند حضرتك. تحب نحدد ٥ دقايق أوريك المثال عملي؟';
+  }
+
+  function demoScript(sectorKey) {
+    var s = sectorOf(sectorKey);
+    return [
+      'الدقيقة ١ — المشكلة: «' + s.problem + '، وده بيضيع وقت وفلوس كل أسبوع.»',
+      'الدقيقة ٢ — المثال: ورّيه رسالة التذكير اللي هتوصل للعميل على واتساب.',
+      'الدقيقة ٣ — الرد: العميل يرد بكلمة واحدة، والحالة تتسجل لوحدها من غير ما حد يتصل.',
+      'الدقيقة ٤ — الملخص: صاحب المكان بيوصله ملخص جاهز، وأي رسالة فشلت بتبان.',
+      'الدقيقة ٥ — الخطوة الجاية: «بنبدأ بعربون، وبجرب على رقمي الأول، وبعدين نفعّل عند حضرتك.» واسكتي واستني رده.'
+    ];
+  }
+
+  function plan14() {
+    return [
+      'يوم ١: اتدربي على عرض الـ٥ دقايق بصوت عالي مرتين، واقري عروض الصيدلية والكوافير والجيم.',
+      'يوم ٢: اعملي قائمة ٣٠ مكان قريب بأرقامهم العامة بس.',
+      'يوم ٣: كلمي أول ١٠ أماكن بالرسالة الجاهزة وسجلي الردود.',
+      'يوم ٤: متابعة اللي ما ردش، وكلمي ١٠ جداد.',
+      'يوم ٥: اعملي عرض لأي حد رد، وسجلي النتيجة.',
+      'يوم ٦: كلمي ١٠ جداد ومتابعة قديمة.',
+      'يوم ٧: راحة ومراجعة: إيه الرسالة اللي جابت رد أكتر؟',
+      'يوم ٨: كلمي ١٠ أماكن من قطاع تاني.',
+      'يوم ٩: عروض للمهتمين ومتابعة.',
+      'يوم ١٠: كلمي ١٠ جداد.',
+      'يوم ١١: متابعة كل اللي قال «ابعت تفاصيل».',
+      'يوم ١٢: عروض أخيرة وطلب قرار بهدوء.',
+      'يوم ١٣: اللي وافق: عربون الأول، وبعدين التجربة على رقمك.',
+      'يوم ١٤: مراجعة الأرقام وتجهيز قائمة الأسبوع اللي بعده.'
+    ];
+  }
+
+  var STATUSES = ['لسه', 'اتكلمت', 'رد', 'عرض', 'عربون'];
+
+  function toCSV(leads) {
+    function cell(v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }
+    var rows = [['اسم المكان', 'القطاع', 'الحالة', 'ملاحظة', 'تاريخ المتابعة'].join(',')];
+    (leads || []).forEach(function (l) {
+      rows.push([cell(l.name), cell(sectorOf(l.sector).label), cell(l.status), cell(l.note), cell(l.followup)].join(','));
+    });
+    return '﻿' + rows.join('\n');
+  }
+
+  var Hunter = { SECTORS: SECTORS, STATUSES: STATUSES, searchLinks: searchLinks, buildMessage: buildMessage, buildFollowup: buildFollowup, buildObjection: buildObjection, demoScript: demoScript, plan14: plan14, toCSV: toCSV };
+  if (typeof module !== 'undefined' && module.exports) { module.exports = Hunter; }
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  window.Hunter = Hunter;
+
+  /* ===== الواجهة ===== */
+  var root = document.getElementById('hunter');
+  if (!root) return;
+  function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function load(key, fallback) { try { var v = JSON.parse(localStorage.getItem(key) || 'null'); return v == null ? fallback : v; } catch (e) { return fallback; } }
+  function save(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) {} }
+
+  var prices = load('hunter_prices_v1', {});
+  Object.keys(SECTORS).forEach(function (k) { if (!prices[k]) prices[k] = { price: SECTORS[k].price, monthly: SECTORS[k].monthly }; });
+  var leads = load('hunter_leads_v1', []);
+
+  root.innerHTML =
+    '<div class="step-head"><span class="step-num">🎯</span><h2>صياد العملاء</h2></div>' +
+    '<p class="muted">أداة تساعدك توصلي للعملاء خطوة خطوة. هي ما بتبعتش أي رسالة بنفسها، وكل رسالة تراجعيها إنتي قبل الإرسال.</p>' +
+    '<div class="hunter-grid">' +
+      '<label>القطاع<select id="h-sector">' + Object.keys(SECTORS).map(function (k) { return '<option value="' + k + '">' + esc(SECTORS[k].label) + '</option>'; }).join('') + '</select></label>' +
+      '<label>المنطقة / الحي<input id="h-area" type="text" placeholder="مثال: مدينة نصر"></label>' +
+      '<label>اسم المكان<input id="h-place" type="text" placeholder="مثال: صيدلية النور"></label>' +
+    '</div>' +
+    '<div class="row" style="margin-top:12px">' +
+      '<button type="button" class="btn" id="h-links">هات أماكن قريبة</button>' +
+      '<button type="button" class="btn" id="h-msg">اعملي رسالة التواصل</button>' +
+    '</div>' +
+    '<p class="hunter-warn">⚠️ أخلاقيًا بس: استخدمي أرقام الأعمال العامة اللي المكان ناشرها بنفسه. ممنوع أرقام خاصة وممنوع إرسال جماعي أو سبام. رسالة واحدة محترمة لكل مكان، واللي يرفض ما نكلموش تاني.</p>' +
+    '<div id="h-out" aria-live="polite"></div>' +
+    '<details class="hunter-details"><summary>رسالة متابعة وردود جاهزة</summary><div id="h-replies"></div></details>' +
+    '<details class="hunter-details"><summary>سكربت عرض ٥ دقايق</summary><ol id="h-script"></ol></details>' +
+    '<details class="hunter-details"><summary>الأسعار المقترحة (قابلة للتعديل)</summary><div id="h-prices"></div>' +
+      '<p class="muted">دي أسعار مقترحة مننا، عدّليها براحتك. تكلفة رسايل واتساب على العميل. قاعدة ثابتة: مفيش تركيب قبل عربون، والتجربة على رقمك إنتي الأول.</p></details>' +
+    '<details class="hunter-details"><summary>متتبع العملاء</summary>' +
+      '<div class="hunter-grid">' +
+        '<label>اسم المكان<input id="h-lead-name" type="text"></label>' +
+        '<label>الحالة<select id="h-lead-status">' + STATUSES.map(function (s) { return '<option>' + s + '</option>'; }).join('') + '</select></label>' +
+        '<label>تاريخ المتابعة<input id="h-lead-date" type="date"></label>' +
+        '<label>ملاحظة<input id="h-lead-note" type="text"></label>' +
+      '</div>' +
+      '<div class="row" style="margin-top:10px"><button type="button" class="btn small" id="h-lead-add">ضيفي للمتتبع</button>' +
+      '<button type="button" class="btn ghost small" id="h-lead-csv">نزّلي المتتبع CSV</button></div>' +
+      '<div id="h-leads"></div></details>' +
+    '<details class="hunter-details"><summary>خطة ١٤ يوم</summary><ol>' + plan14().map(function (d) { return '<li>' + esc(d) + '</li>'; }).join('') + '</ol>' +
+      '<p class="muted">هدف الـ١٤ يوم: ٦٠ مكان، ١٢ محادثة حقيقية، ٦ عروض، وعميل واحد يدفع عربون. دي أهداف شغل مش وعد دخل.</p></details>';
+
+  function val(id) { var n = root.querySelector(id); return n ? n.value.trim() : ''; }
+  function copyBtn(text) { return '<button type="button" class="btn ghost small" data-copy="' + esc(text) + '">انسخي</button>'; }
+
+  root.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-copy]');
+    if (!b) return;
+    var t = b.getAttribute('data-copy');
+    if (navigator.clipboard) navigator.clipboard.writeText(t);
+    b.textContent = 'اتنسخت ✓';
+    setTimeout(function () { b.textContent = 'انسخي'; }, 1500);
+  });
+
+  function renderReplies() {
+    var sector = val('#h-sector'), place = val('#h-place');
+    var items = [
+      ['رسالة متابعة (بعد كام يوم)', buildFollowup(sector, place)],
+      ['رد على «غالي»', buildObjection(sector, 'expensive', prices)],
+      ['رد على «ابعت تفاصيل»', buildObjection(sector, 'details', prices)]
+    ];
+    root.querySelector('#h-replies').innerHTML = items.map(function (it) {
+      return '<div class="hunter-msg"><b>' + esc(it[0]) + '</b><p>' + esc(it[1]) + '</p>' + copyBtn(it[1]) + '</div>';
+    }).join('');
+    root.querySelector('#h-script').innerHTML = demoScript(sector).map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('');
+  }
+
+  function renderPrices() {
+    root.querySelector('#h-prices').innerHTML = Object.keys(SECTORS).map(function (k) {
+      return '<div class="hunter-price"><span>' + esc(SECTORS[k].label) + '</span>' +
+        '<label>تركيب <input type="number" min="0" data-price="' + k + '" value="' + prices[k].price + '"></label>' +
+        '<label>شهري <input type="number" min="0" data-monthly="' + k + '" value="' + prices[k].monthly + '"></label></div>';
+    }).join('');
+    root.querySelectorAll('[data-price],[data-monthly]').forEach(function (inp) {
+      inp.addEventListener('change', function () {
+        var k = inp.getAttribute('data-price') || inp.getAttribute('data-monthly');
+        if (inp.hasAttribute('data-price')) prices[k].price = +inp.value || 0; else prices[k].monthly = +inp.value || 0;
+        save('hunter_prices_v1', prices); renderReplies();
+      });
+    });
+  }
+
+  function renderLeads() {
+    var box = root.querySelector('#h-leads');
+    if (!leads.length) { box.innerHTML = '<p class="muted">لسه مفيش أماكن في المتتبع. ضيفي أول مكان فوق.</p>'; return; }
+    box.innerHTML = '<ul class="hunter-leads">' + leads.map(function (l, i) {
+      return '<li><b>' + esc(l.name) + '</b> — ' + esc(sectorOf(l.sector).label) + ' — ' + esc(l.status) +
+        (l.followup ? ' — متابعة: ' + esc(l.followup) : '') + (l.note ? ' — ' + esc(l.note) : '') +
+        ' <button type="button" class="btn ghost small" data-del="' + i + '">شيل</button></li>';
+    }).join('') + '</ul>';
+    box.querySelectorAll('[data-del]').forEach(function (b) {
+      b.addEventListener('click', function () { leads.splice(+b.getAttribute('data-del'), 1); save('hunter_leads_v1', leads); renderLeads(); });
+    });
+  }
+
+  root.querySelector('#h-links').addEventListener('click', function () {
+    var links = searchLinks(val('#h-sector'), val('#h-area'));
+    root.querySelector('#h-out').innerHTML = '<p><b>دوري هنا على أماكن قريبة بأرقام عامة:</b></p><ul>' +
+      links.map(function (l) { return '<li><a href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.label) + '</a></li>'; }).join('') +
+      '</ul><p class="muted">اختاري مكان، اكتبي اسمه فوق، وضيفيه للمتتبع تحت.</p>';
+  });
+
+  root.querySelector('#h-msg').addEventListener('click', function () {
+    var msg = buildMessage(val('#h-sector'), val('#h-place'));
+    root.querySelector('#h-out').innerHTML = '<div class="hunter-msg"><b>رسالة التواصل — راجعيها قبل الإرسال</b><p>' + esc(msg) + '</p>' + copyBtn(msg) + '</div>';
+    renderReplies();
+  });
+
+  root.querySelector('#h-sector').addEventListener('change', renderReplies);
+  root.querySelector('#h-place').addEventListener('input', renderReplies);
+
+  root.querySelector('#h-lead-add').addEventListener('click', function () {
+    var name = val('#h-lead-name') || val('#h-place');
+    if (!name) { root.querySelector('#h-lead-name').focus(); return; }
+    leads.push({ name: name, sector: val('#h-sector'), status: val('#h-lead-status'), note: val('#h-lead-note'), followup: val('#h-lead-date') });
+    save('hunter_leads_v1', leads); renderLeads();
+  });
+
+  root.querySelector('#h-lead-csv').addEventListener('click', function () {
+    var blob = new Blob([toCSV(leads)], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'متتبع-العملاء.csv'; a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  });
+
+  renderPrices(); renderReplies(); renderLeads();
+})();
