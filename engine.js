@@ -553,6 +553,7 @@
     if (!t) return true;
     if (t.sends_customer === false) return false;
     try { if (t.workflow && !customerSendNodes(t.workflow).length) return false; } catch (e) {}
+    try { if (t.workflow && customerSendNodes(t.workflow).length) return true; } catch (e) {}
     return (t.channels || []).indexOf('whatsApp') !== -1;
   }
 
@@ -825,7 +826,7 @@
       if (n.type === 'n8n-nodes-base.whatsApp') return true;
       if (n.type === 'n8n-nodes-base.httpRequest') {
         var u = JSON.stringify(n.parameters || {});
-        if (u.indexOf('graph.facebook') !== -1 || u.indexOf('wa_payload') !== -1) return true;
+        if (u.indexOf('graph.facebook') !== -1 || u.indexOf('wa_payload') !== -1 || /واتساب|whatsapp/i.test(n.name || '')) return true;
       }
       return false;
     });
@@ -1752,7 +1753,7 @@
       if (n.credentials && Object.keys(n.credentials).length) credProblems.push('نود فيه مفاتيح مخترعة: ' + displayName(n.name));
     });
     walkStrings(wf, function (s, path) {
-      if (/Bearer\s+[A-Za-z0-9_\-\.]{20,}/.test(s)) credProblems.push('توكن مخترع في ' + path);
+      var bm=s.match(/Bearer\s+([A-Za-z0-9_\-\.]{20,})/); if (bm && !/PUT_|YOUR_|PLACEHOLDER|REDACTED/i.test(bm[1])) credProblems.push('توكن مخترع في ' + path);
     });
     if (cfgJson) {
       (function walk(o, p) {
@@ -2523,11 +2524,11 @@
       var wantsWa = facts && facts.channel === 'whatsapp';
       if (!wantsWa) return;
       var liveWa = (result.workflow.nodes || []).some(function (n) {
-        return /whatsApp/i.test(n.type || '') && !n.disabled;
+        return (/whatsApp/i.test(n.type || '') || /واتساب|whatsapp/i.test(n.name || '')) && !n.disabled;
       });
       if (liveWa) return;
       var tpl = result.template || {};
-      var tplHasWa = (tpl.nodes || []).some ? (tpl.nodes || []).some(function (n) { return /whatsApp/i.test(n.type || ''); }) : false;
+      var tplHasWa = (tpl.nodes || []).some ? (tpl.nodes || []).some(function (n) { return /whatsApp/i.test(n.type || '') || /واتساب|whatsapp/i.test(n.name || ''); }) : false;
       summary.channel_note = 'القناة اللي الملف بيبعت عليها فعليًا: تيليجرام. الواتساب محتاج ربط حساب Meta (WhatsApp Cloud API) ورقم مرسل معتمد' +
         (tplHasWa ? '، وعشان كده نود الواتساب موجودة جوه الملف بس مقفولة — بعد الربط افتحيها وشغّليها.' : '، والقالب ده مفيهوش نود واتساب جاهزة.');
     })();
