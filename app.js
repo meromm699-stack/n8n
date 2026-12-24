@@ -573,6 +573,33 @@
     supermarket: { label: 'سوبر ماركت', search: 'سوبر ماركت', problem: 'طلبات واتساب بتتلخبط وتضيع', offer: 'نظام يستقبل طلب العميل على واتساب ويسجله برقم طلب، ويبعت للعميل تأكيد برقمه وحالة طلبه، وينبهك الصبح بالأصناف اللي قربت تخلص', price: 2000, monthly: 250 }
   };
 
+  /* القطاعات اللي اتضافت (v11): بتعرض تقرير تيليجرام بس، لأن واتساب مالوش حل جاهز ليها هنا */
+  [['restaurant', 'مطعم'], ['cafe', 'كافيه'], ['hotel', 'فندق'], ['school', 'مدرسة'], ['nursery', 'حضانة'], ['travel', 'شركة سياحة'], ['events', 'تنظيم مؤتمرات'], ['union', 'نقابة / جمعية'], ['pharma', 'شركة أدوية', 'شركة توزيع أدوية']]
+    .forEach(function (x) { SECTORS[x[0]] = { label: x[1], search: x[2] || x[1] }; });
+
+  /* تقرير تيليجرام لكل قطاع — sol لازم يكون اسم حل موجود فعلًا. sheet: اللي صاحب المكان بيسجّله. ready: ليه شيت عرض متجرّب على السيرفر */
+  var REPORTS = {
+    pharmacy: { problem: 'أدوية صلاحيتها بتخلص على الرف من غير ما حد ياخد باله', report: 'الأدوية اللي صلاحيتها قربت تنتهي وقيمتها بالجنيه', sheet: 'الأصناف وتاريخ الانتهاء والكمية', sol: 'أدوية 01 — صلاحية الدفعات', more: 'أدوية 02 — نقص مخزون صنف', ready: true },
+    salon: { problem: 'مواعيد بتيجي وصاحبتها ما أكدتش فالكرسي يفضى', report: 'مواعيد النهاردة وبكرة وبعده اللي لسه ما اتأكدتش', sheet: 'المواعيد وحالة التأكيد، برمز العميلة من غير اسمها', sol: 'كوافير 01 — مواعيد من غير تأكيد', more: 'كوافير 03 — مواد قرب تخلص' },
+    gym: { problem: 'اشتراك العضو بيخلص ومحدش كلمه يجدد', report: 'الأعضاء اللي اشتراكهم هيخلص خلال أسبوع وباقي لكل واحد كام يوم', sheet: 'رمز العضو وتاريخ انتهاء الاشتراك وحالته، من غير أسماء', sol: 'جيم 01 — تجديد الاشتراكات', more: 'جيم 02 — الدفعات المتأخرة', ready: true },
+    supermarket: { problem: 'صنف مطلوب بيخلص من الرف قبل ما حد يطلبه', report: 'الأصناف اللي قربت تخلص ومحتاجة تتطلب', sheet: 'الأصناف والكمية ومتوسط البيع اليومي', sol: 'سوبر ماركت 01 — قرب نفاد من الرف', more: 'سوبر ماركت 02 — صلاحية قربت تخلص' },
+    restaurant: { problem: 'خامة أساسية بتخلص في وسط الشغل', report: 'الخامات اللي قربت تخلص وتكلفة شرائها التقديرية', sheet: 'الخامات والكمية وحد الطلب', sol: 'مطاعم 02 — أصناف قرب تخلص', more: 'مطاعم 06 — فواتير موردين متأخرة' },
+    cafe: { problem: 'البن أو اللبن بيخلص في وقت الزحمة', report: 'الأصناف اللي قربت تخلص وتكلفة شرائها التقديرية', sheet: 'الأصناف والكمية وحد الطلب', sol: 'كافيه 02 — أصناف قرب تخلص', more: 'كافيه 06 — فواتير موردين متأخرة', ready: true },
+    hotel: { problem: 'حجز وصوله قرب ولسه ما اتأكدش، والغرفة ممكن تفضى', report: 'الحجوزات اللي وصولها خلال يومين ولسه غير مؤكدة', sheet: 'رقم الحجز وتاريخ الوصول وحالة التأكيد، من غير أسماء الضيوف', sol: 'فنادق 01 — حجوزات بدون تأكيد', more: 'فنادق 02 — عربون ودفعات متأخرة' },
+    school: { problem: 'مصاريف بتتأخر ومحدش بيتابعها في وقتها', report: 'الرسوم اللي عدت ميعاد سدادها، برمز الطالب', sheet: 'رمز الطالب والمبلغ وتاريخ الاستحقاق، من غير أسماء', sol: 'مدارس 02 — رسوم متأخرة', more: 'مدارس 01 — غياب متكرر' },
+    nursery: { problem: 'رسوم شهرية بتتأخر ومحدش بيتابعها في وقتها', report: 'الرسوم اللي عدت ميعاد سدادها، برمز الطفل', sheet: 'رمز الطفل والمبلغ وتاريخ الاستحقاق، من غير أسماء', sol: 'حضانات 02 — رسوم متأخرة', more: 'حضانات 04 — مستلزمات قرب تخلص' },
+    travel: { problem: 'أقساط رحلات بتتأخر لحد قرب ميعاد السفر', report: 'الأقساط المتأخرة وإجماليها', sheet: 'رقم الحجز والمبلغ وتاريخ الاستحقاق، من غير أسماء أو بيانات جوازات', sol: 'سياحة 02 — دفعات تقسيط متأخرة', more: 'سياحة 08 — رحلات قرب موعدها بدون متابعة' },
+    events: { problem: 'ناس سجلت في المؤتمر ومحدش عارف هتحضر ولا لأ', report: 'المسجلين اللي لسه حضورهم مش مؤكد', sheet: 'رمز المسجل ونوع المشاركة وحالة التأكيد', sol: 'مؤتمرات 01 — تسجيل حضور غير مؤكد', more: 'مؤتمرات 04 — بنود فوق الميزانية' },
+    union: { problem: 'عضويات بتنتهي ومحدش فكّر أصحابها يجددوا', report: 'العضويات اللي بتنتهي خلال ٣٠ يوم', sheet: 'رقم العضوية وتاريخ الانتهاء، من غير أسماء', sol: 'نقابات 02 — تجديد عضوية قرب ينتهي', more: 'نقابات 01 — اشتراكات عضوية متأخرة' },
+    pharma: { problem: 'فواتير صيدليات بتعدي مدة السداد ومحدش بيتابعها', report: 'الفواتير اللي عدت مدة السداد وإجمالي المبلغ', sheet: 'رقم الفاتورة وتاريخ الإصدار والمبلغ', sol: 'أدوية 06 — تحصيل فواتير متأخرة', more: 'أدوية 01 — صلاحية الدفعات' }
+  };
+  var TG_DEFAULT = 750;
+  /* نوع الخدمة: tg = تقرير يومي على تيليجرام، wa = تذكير واتساب. لو المطلوب مش موجود في القطاع بيرجع للموجود */
+  function services(key) { var o = []; if (REPORTS[key]) o.push('tg'); if (sectorOf(key).offer) o.push('wa'); return o; }
+  function serviceOf(key, svc) { var o = services(key); return o.indexOf(svc) !== -1 ? svc : o[0]; }
+  function tgPrice(key, tg) { var p = tg && tg[key]; return { price: p && p.price != null ? p.price : TG_DEFAULT, monthly: p && p.monthly ? p.monthly : 0 }; }
+  function tgPriceText(p) { return p.price + ' جنيه تركيب مرة واحدة' + (p.monthly ? ' و' + p.monthly + ' جنيه شهريًا متابعة' : ' ومن غير اشتراك شهري'); }
+
   function sectorOf(key) { return SECTORS[key] || SECTORS.pharmacy; }
 
   function searchLinks(sectorKey, area) {
@@ -584,23 +611,42 @@
     ];
   }
 
-  function buildMessage(sectorKey, placeName) {
-    var s = sectorOf(sectorKey);
+  function buildMessage(sectorKey, placeName, service) {
+    var s = sectorOf(sectorKey), t = REPORTS[sectorKey];
     var name = (placeName || '').trim();
     var greet = name ? 'أهلًا بـ' + name + '، ' : 'أهلًا بحضرتك، ';
+    if (serviceOf(sectorKey, service) === 'tg') {
+      return greet + 'أنا مروة. بعمل تقرير بيوصل لحضرتك لوحده كل يوم الصبح على تيليجرام، فيه ' + t.report + '. ' +
+        'كل المطلوب شيت جوجل بسيط فيه ' + t.sheet + '. ' +
+        'لو عندكم مشكلة زي «' + t.problem + '»، أقدر أوري حضرتك مثال عملي في ٥ دقايق من غير أي التزام. تحب أبعت لحضرتك المثال؟';
+    }
     return greet + 'أنا مروة. بعمل ' + s.offer + '. ' +
       'لو المشكلة دي بتحصل عندكم، أقدر أوري حضرتك مثال عملي في ٥ دقايق من غير أي التزام. تحب أبعت لحضرتك المثال؟';
   }
 
-  function buildFollowup(sectorKey, placeName) {
-    var s = sectorOf(sectorKey);
+  function buildFollowup(sectorKey, placeName, service) {
+    var s = sectorOf(sectorKey), t = REPORTS[sectorKey];
     var name = (placeName || '').trim();
+    if (serviceOf(sectorKey, service) === 'tg') {
+      return 'أهلًا' + (name ? ' بـ' + name : '') + '، أنا مروة، كنت بعت لحضرتك من كام يوم عن تقرير الصبح على تيليجرام اللي فيه ' + t.report + '. ' +
+        'لو الوقت مش مناسب دلوقتي مفيش مشكلة خالص، ولو تحب تشوف مثال ٥ دقايق أنا جاهزة في الوقت اللي يناسب حضرتك.';
+    }
     return 'أهلًا' + (name ? ' بـ' + name : '') + '، أنا مروة، كنت بعت لحضرتك من كام يوم عن ' + s.problem + ' وإزاي نحلها بتذكير واتساب تلقائي. ' +
       'لو الوقت مش مناسب دلوقتي مفيش مشكلة خالص، ولو تحب تشوف مثال ٥ دقايق أنا جاهزة في الوقت اللي يناسب حضرتك.';
   }
 
-  function buildObjection(sectorKey, kind, prices) {
-    var s = sectorOf(sectorKey);
+  function buildObjection(sectorKey, kind, prices, service, tg) {
+    var s = sectorOf(sectorKey), t = REPORTS[sectorKey];
+    if (serviceOf(sectorKey, service) === 'tg') {
+      var tp = tgPriceText(tgPrice(sectorKey, tg));
+      if (kind === 'expensive') {
+        return 'أنا فاهمة حضرتك. السعر ' + tp + '، وشامل التركيب والتجربة وشرح الشيت، ومفيش تكلفة على رسايل تيليجرام. ' +
+          'وممكن حضرتك تشوف المثال الأول ببيانات تجربة، وتقرر بعدها براحتك.';
+      }
+      return 'تمام، دي التفاصيل ببساطة: تقرير بيوصل لحضرتك كل يوم الصبح على تيليجرام، فيه ' + t.report + '. ' +
+        'اللي على حضرتك: شيت جوجل فيه ' + t.sheet + '، وتحديثه أول بأول. السعر ' + tp + '، ومفيش تكلفة على رسايل تيليجرام. ' +
+        'بنبدأ بعربون، وبنجرب على رقمي الأول، وبعدين نفعّل عند حضرتك. تحب نحدد ٥ دقايق أوريك المثال؟';
+    }
     var p = (prices && prices[sectorKey]) || s;
     if (kind === 'expensive') {
       return 'أنا فاهمة حضرتك، والسعر ده شامل التركيب والتدريب والدعم، مش ملف وخلاص: ' + p.price + ' جنيه تركيب مرة واحدة و' + p.monthly + ' جنيه شهريًا، وتكلفة رسايل واتساب على حضرتك حسب الاستخدام. ' +
@@ -610,8 +656,17 @@
       'بنبدأ بعربون، وبنجرب على رقمي الأول قبل أي عميل، وبعدين نفعّل عند حضرتك. تحب نحدد ٥ دقايق أوريك المثال عملي؟';
   }
 
-  function demoScript(sectorKey) {
-    var s = sectorOf(sectorKey);
+  function demoScript(sectorKey, service) {
+    var s = sectorOf(sectorKey), t = REPORTS[sectorKey];
+    if (serviceOf(sectorKey, service) === 'tg') {
+      return [
+        'الدقيقة ١ — المشكلة: «' + t.problem + '. بيحصل عندكم؟» واسمعي رده.',
+        'الدقيقة ٢ — المثال: افتحي حل «' + t.sol + '» على السيرفر، دوسي Execute workflow، وورّيه الرسالة على تيليجرام عندك.',
+        'الدقيقة ٣ — الشيت: ورّيه إن المطلوب بس شيت فيه ' + t.sheet + '.',
+        'الدقيقة ٤ — كل يوم: التقرير بيوصله لوحده الصبح، ولو خانة مكتوبة غلط الرسالة بتقوله رقم الصف.',
+        'الدقيقة ٥ — الخطوة الجاية: «بنبدأ بعربون، وبجرب على رقمي الأول، وبعدين نفعّل عند حضرتك.» واسكتي واستني رده.'
+      ];
+    }
     return [
       'الدقيقة ١ — المشكلة: «' + s.problem + '، وده بيضيع وقت وفلوس كل أسبوع.»',
       'الدقيقة ٢ — المثال: ورّيه رسالة التذكير اللي هتوصل للعميل على واتساب.',
@@ -623,7 +678,7 @@
 
   function plan14() {
     return [
-      'يوم ١: اتدربي على عرض الـ٥ دقايق بصوت عالي مرتين، واقري عروض الصيدلية والكوافير والجيم.',
+      'يوم ١: اتدربي على عرض الـ٥ دقايق بصوت عالي مرتين، واقري عروض الجيم والصيدلية والكافيه (ليهم شيت عرض جاهز).',
       'يوم ٢: اعملي قائمة ٣٠ مكان قريب بأرقامهم العامة بس.',
       'يوم ٣: كلمي أول ١٠ أماكن بالرسالة الجاهزة وسجلي الردود.',
       'يوم ٤: متابعة اللي ما ردش، وكلمي ١٠ جداد.',
@@ -665,7 +720,7 @@
     return '﻿' + rows.join('\n');
   }
 
-  var Hunter = { SECTORS: SECTORS, STATUSES: STATUSES, statusLabel: statusLabel, isRefused: isRefused, dueFollowups: dueFollowups, searchLinks: searchLinks, buildMessage: buildMessage, buildFollowup: buildFollowup, buildObjection: buildObjection, demoScript: demoScript, plan14: plan14, toCSV: toCSV };
+  var Hunter = { SECTORS: SECTORS, STATUSES: STATUSES, statusLabel: statusLabel, isRefused: isRefused, dueFollowups: dueFollowups, searchLinks: searchLinks, buildMessage: buildMessage, buildFollowup: buildFollowup, buildObjection: buildObjection, demoScript: demoScript, plan14: plan14, toCSV: toCSV, REPORTS: REPORTS, services: services, serviceOf: serviceOf };
   if (typeof module !== 'undefined' && module.exports) { module.exports = Hunter; }
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   window.Hunter = Hunter;
@@ -678,7 +733,8 @@
   function save(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) {} }
 
   var prices = load('hunter_prices_v1', {});
-  Object.keys(SECTORS).forEach(function (k) { if (!prices[k]) prices[k] = { price: SECTORS[k].price, monthly: SECTORS[k].monthly }; });
+  Object.keys(SECTORS).forEach(function (k) { if (SECTORS[k].offer && !prices[k]) prices[k] = { price: SECTORS[k].price, monthly: SECTORS[k].monthly }; });
+  var tgPrices = load('hunter_tg_prices_v1', {});
   var leads = load('hunter_leads_v1', []);
 
   root.innerHTML =
@@ -686,9 +742,11 @@
     '<p class="muted">أداة تساعدك توصلي للعملاء خطوة خطوة. هي ما بتبعتش أي رسالة بنفسها، وكل رسالة تراجعيها إنتي قبل الإرسال.</p>' +
     '<div class="hunter-grid">' +
       '<label>القطاع<select id="h-sector">' + Object.keys(SECTORS).map(function (k) { return '<option value="' + k + '">' + esc(SECTORS[k].label) + '</option>'; }).join('') + '</select></label>' +
+      '<label>هتعرضي إيه؟<select id="h-service"></select></label>' +
       '<label>المنطقة / الحي<input id="h-area" type="text" placeholder="مثال: مدينة نصر"></label>' +
       '<label>اسم المكان<input id="h-place" type="text" placeholder="مثال: صيدلية النور"></label>' +
     '</div>' +
+    '<div id="h-sol" aria-live="polite"></div>' +
     '<div class="row" style="margin-top:12px">' +
       '<button type="button" class="btn" id="h-links">هات أماكن قريبة</button>' +
       '<button type="button" class="btn" id="h-msg">اعملي رسالة التواصل</button>' +
@@ -724,31 +782,50 @@
     setTimeout(function () { b.textContent = 'انسخي'; }, 1500);
   });
 
+  function renderService(keep) {
+    var sector = val('#h-sector'), el = root.querySelector('#h-service'), cur = serviceOf(sector, keep || 'tg');
+    el.innerHTML = services(sector).map(function (v) { return '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + (v === 'tg' ? 'تقرير تيليجرام' : 'تذكير واتساب') + '</option>'; }).join('');
+    renderSol();
+  }
+  function renderSol() {
+    var sector = val('#h-sector'), t = REPORTS[sector], tg = val('#h-service') === 'tg';
+    root.querySelector('#h-sol').innerHTML = tg ?
+      '<p class="muted">📋 الحل اللي هتوريه: <b>' + esc(t.sol) + '</b>' + (t.ready ? ' — ✅ ليه شيت عرض جاهز ومتجرّب.' : ' — جرّبيه الأول ببيانات التجربة قبل ما توريه لحد.') + '<br>لو العميل عايز زيادة: ' + esc(t.more) + '</p>' :
+      '<p class="hunter-warn">⚠️ واتساب لسه مش مفعّل. ' + (t ? '' : 'والقطاع ده لسه ملوش تقرير تيليجرام متجرّب. ') + 'ما توعديش العميل بميعاد تسليم قبل العربون وموافقة قوالب واتساب.</p>';
+  }
+
   function renderReplies() {
-    var sector = val('#h-sector'), place = val('#h-place');
+    var sector = val('#h-sector'), place = val('#h-place'), svc = val('#h-service');
     var refused = isRefused(leads, place);
     var items = refused ? [] : [
-      ['رسالة متابعة (بعد كام يوم)', buildFollowup(sector, place)],
-      ['رد على «غالي»', buildObjection(sector, 'expensive', prices)],
-      ['رد على «ابعت تفاصيل»', buildObjection(sector, 'details', prices)]
+      ['رسالة متابعة (بعد كام يوم)', buildFollowup(sector, place, svc)],
+      ['رد على «غالي»', buildObjection(sector, 'expensive', prices, svc, tgPrices)],
+      ['رد على «ابعت تفاصيل»', buildObjection(sector, 'details', prices, svc, tgPrices)]
     ];
     root.querySelector('#h-replies').innerHTML = refused ? '<p class="hunter-warn" role="alert">🚫 «' + esc(place) + '» رفض قبل كده. ما نكلموش تاني، ومفيش رسالة متابعة ليه.</p>' : items.map(function (it) {
       return '<div class="hunter-msg"><b>' + esc(it[0]) + '</b><p>' + esc(it[1]) + '</p>' + copyBtn(it[1]) + '</div>';
     }).join('');
-    root.querySelector('#h-script').innerHTML = demoScript(sector).map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('');
+    root.querySelector('#h-script').innerHTML = demoScript(sector, svc).map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('');
   }
 
   function renderPrices() {
-    root.querySelector('#h-prices').innerHTML = Object.keys(SECTORS).map(function (k) {
-      return '<div class="hunter-price"><span>' + esc(SECTORS[k].label) + '</span>' +
-        '<label>تركيب <input type="number" min="0" data-price="' + k + '" value="' + prices[k].price + '"></label>' +
-        '<label>شهري <input type="number" min="0" data-monthly="' + k + '" value="' + prices[k].monthly + '"></label></div>';
-    }).join('');
+    function rows(keys, kind, get) {
+      return keys.map(function (k) {
+        var p = get(k);
+        return '<div class="hunter-price"><span>' + esc(SECTORS[k].label) + '</span>' +
+          '<label>تركيب <input type="number" min="0" data-kind="' + kind + '" data-price="' + k + '" value="' + esc(p.price) + '"></label>' +
+          '<label>شهري <input type="number" min="0" data-kind="' + kind + '" data-monthly="' + k + '" value="' + esc(p.monthly) + '"></label></div>';
+      }).join('');
+    }
+    root.querySelector('#h-prices').innerHTML =
+      '<p><b>تقرير تيليجرام</b></p>' + rows(Object.keys(REPORTS), 'tg', function (k) { return tgPrice(k, tgPrices); }) +
+      '<p style="margin-top:14px"><b>تذكير واتساب</b></p>' + rows(Object.keys(SECTORS).filter(function (k) { return SECTORS[k].offer; }), 'wa', function (k) { return prices[k]; });
     root.querySelectorAll('[data-price],[data-monthly]').forEach(function (inp) {
       inp.addEventListener('change', function () {
-        var k = inp.getAttribute('data-price') || inp.getAttribute('data-monthly');
-        if (inp.hasAttribute('data-price')) prices[k].price = +inp.value || 0; else prices[k].monthly = +inp.value || 0;
-        save('hunter_prices_v1', prices); renderReplies();
+        var k = inp.getAttribute('data-price') || inp.getAttribute('data-monthly'), f = inp.hasAttribute('data-price') ? 'price' : 'monthly', v = Math.max(0, +inp.value || 0);
+        if (inp.getAttribute('data-kind') === 'tg') { var c = tgPrice(k, tgPrices); c[f] = v; tgPrices[k] = c; save('hunter_tg_prices_v1', tgPrices); }
+        else { prices[k][f] = v; save('hunter_prices_v1', prices); }
+        renderReplies();
       });
     });
   }
@@ -790,12 +867,15 @@
       root.querySelector('#h-out').innerHTML = '<p class="hunter-warn" role="alert">🚫 «' + esc(val('#h-place')) + '» رفض قبل كده. ما نكلموش تاني، ومفيش رسالة ليه.</p>';
       renderReplies(); return;
     }
-    var msg = buildMessage(val('#h-sector'), val('#h-place'));
+    var msg = buildMessage(val('#h-sector'), val('#h-place'), val('#h-service'));
     root.querySelector('#h-out').innerHTML = '<div class="hunter-msg"><b>رسالة التواصل — راجعيها قبل الإرسال</b><p>' + esc(msg) + '</p>' + copyBtn(msg) + '</div>';
     renderReplies();
   });
 
-  root.querySelector('#h-sector').addEventListener('change', renderReplies);
+  /* لما القطاع أو الخدمة تتغير، بنشيل الرسالة القديمة عشان ما تتبعتش لحد غلط */
+  function clearMsg() { root.querySelector('#h-out').innerHTML = ''; }
+  root.querySelector('#h-sector').addEventListener('change', function () { renderService(val('#h-service')); clearMsg(); renderReplies(); });
+  root.querySelector('#h-service').addEventListener('change', function () { renderSol(); clearMsg(); renderReplies(); });
   root.querySelector('#h-place').addEventListener('input', renderReplies);
 
   root.querySelector('#h-lead-add').addEventListener('click', function () {
@@ -812,5 +892,5 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
   });
 
-  renderPrices(); renderReplies(); renderLeads();
+  renderService('tg'); renderPrices(); renderReplies(); renderLeads();
 })();
