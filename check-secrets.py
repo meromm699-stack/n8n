@@ -5,7 +5,7 @@
 """
 import re, sys, os
 
-FILES = ["engine.js", "templates.js", "app.js", "index.html", "sw.js"]
+FILES = ["engine.js", "templates.js", "app.js", "index.html", "sw.js", "links.js", "gym-catalog.js"]
 
 # قيم حقيقية معروفة اتسربت قبل كده — ممنوع ترجع تاني
 KNOWN_BAD = [

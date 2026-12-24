@@ -243,10 +243,34 @@ details.more > summary{cursor:pointer;font-weight:700;font-size:15px;color:var(-
 .tabbar .tab[aria-selected="true"]{background:var(--brand);border-color:var(--brand);color:#fff}
 .tabbar .tab:focus-visible{outline:3px solid var(--brand-soft);outline-offset:2px}
 @media (max-width:720px){.tabbar{padding:10px 12px 8px;gap:6px}.tabbar .tab{font-size:13.5px;padding:8px 4px}}
-body[data-tab="hunter"] #home-view,body[data-tab="hunter"] #activity-view,body[data-tab="hunter"] #generator-view,body[data-tab="hunter"] #clinic-app,
-body[data-tab="clinic"] #home-view,body[data-tab="clinic"] #activity-view,body[data-tab="clinic"] #generator-view,body[data-tab="clinic"] #hunter,
-body[data-tab="gen"] #hunter,body[data-tab="gen"] #clinic-app{display:none!important}
+body[data-tab="hunter"] #home-view,body[data-tab="hunter"] #activity-view,body[data-tab="hunter"] #generator-view,body[data-tab="hunter"] #clinic-app,body[data-tab="hunter"] #links-dir,
+body[data-tab="clinic"] #home-view,body[data-tab="clinic"] #activity-view,body[data-tab="clinic"] #generator-view,body[data-tab="clinic"] #hunter,body[data-tab="clinic"] #links-dir,
+body[data-tab="links"] #home-view,body[data-tab="links"] #activity-view,body[data-tab="links"] #generator-view,body[data-tab="links"] #hunter,body[data-tab="links"] #clinic-app,
+body[data-tab="gen"] #hunter,body[data-tab="gen"] #clinic-app,body[data-tab="gen"] #links-dir{display:none!important}
+/* دليل اللينكات */
+.ld-search{width:100%;min-height:46px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;font:inherit;margin:10px 0}
+.ld-chips{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 8px}
+.ld-chip{min-height:44px;padding:6px 14px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font:inherit;font-weight:700;font-size:14px;cursor:pointer}
+.ld-chip span{opacity:.7;font-weight:600}
+.ld-chip[aria-selected="true"]{background:var(--brand);border-color:var(--brand);color:#fff}
+.ld-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
+.ld-item{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card)}
+.ld-name{flex:1 1 220px;font-weight:700;line-height:1.6;overflow-wrap:anywhere}
+.ld-meta{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.ld-badge{font-size:12.5px;font-weight:700;padding:3px 10px;border-radius:999px;border:1px solid var(--line)}
+.ld-badge.on{background:var(--brand-soft);color:var(--ok);border-color:var(--brand)}
+.ld-badge.off{color:var(--muted)}
+.ld-badge.sale{background:#fff4e0;color:var(--warn);border-color:var(--warn)}
+.ld-id{font-size:12px;color:var(--muted)}
+.ld-open{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:6px 16px;border-radius:10px;background:var(--brand);color:#fff;font-weight:700;text-decoration:none}
+.ld-nolink{font-size:13px;color:var(--muted)}
 
 .srv-box{border:1px solid var(--line);background:var(--brand-soft);border-radius:12px;padding:12px 14px;margin:12px 0}
 .srv-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
 .srv-row input{flex:1;min-width:220px;min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;font:inherit}
+/* صياد العملاء: اللي رفض */
+.hunter-leads li.lead-refused{opacity:.75;text-decoration:none}
+.lead-stop{color:var(--bad);font-weight:700}
+.lead-st{min-height:40px;padding:4px 6px;border:1px solid var(--line);border-radius:8px;font:inherit;max-width:100%}
+.gym-price{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.gym-price-in{width:120px;min-height:44px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font:inherit}

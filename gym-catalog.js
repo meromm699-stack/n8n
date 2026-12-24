@@ -99,15 +99,21 @@ function display(){
    body.append(make('p','اسم الورك فلو: '+row.name,'gym-small'));
   }else if(row.paid){
    body.append(make('p',(row.problem||g&&g.what||row.title)+' — معاينة بس.','gym-what'));
-   body.append(make('p','السعر: يتحدد حسب التخصيص على بياناتك (مكان سعر قابل للتعديل قبل الإطلاق). الملف والشرح الكامل مقفولين لحد الطلب والدفع.','gym-small'));
-   const order=make('button','انسخي رسالة طلب الحل المدفوع','gym-link'); order.type='button'; order.addEventListener('click',()=>{const msg='أهلًا، عايزة أطلب الحل المدفوع «'+row.title+'» لنشاط '+act.name+'. ابعتولي السعر وطريقة الدفع والتركيب.'; if(navigator.clipboard)navigator.clipboard.writeText(msg); order.textContent='اتنسخت رسالة الطلب ✓';}); body.append(order);
+   const pr=make('p',null,'gym-price');
+   pr.append(make('b','السعر المقترح: '));
+   const pin=document.createElement('input'); pin.type='number'; pin.min='0'; pin.step='50'; pin.value=String(priceGet()); pin.className='gym-price-in'; pin.setAttribute('aria-label','سعر الحل المدفوع بالجنيه');
+   pin.addEventListener('change',()=>{const v=Math.max(0,Math.round(+pin.value||0)); priceSet(v||PRICE_DEFAULT); document.querySelectorAll('.gym-price-in').forEach(i=>{i.value=String(priceGet());});});
+   pr.append(pin,document.createTextNode(' ج.م لمرة واحدة — مقترح وقابل للتعديل (التكلفة الشهرية لرسايل واتساب على العميل).'));
+   body.append(pr);
+   body.append(make('p','طريقة الطلب: ١) انسخي رسالة الطلب. ٢) ابعتيها بنفسك لصاحب الخدمة. ٣) نتفق على السعر وبعد العربون يتجهز الملف ويتركب. مفيش تركيب قبل عربون، والتجربة الأول على رقمك. الملف والشرح الكامل مقفولين لحد الاتفاق والدفع.','gym-small'));
+   const order=make('button','انسخي رسالة طلب الحل المدفوع','gym-link'); order.type='button'; order.addEventListener('click',()=>{const msg='أهلًا، عايزة أطلب الحل المدفوع «'+row.title+'» لنشاط '+act.name+'. السعر المقترح '+priceGet()+' جنيه لمرة واحدة (قابل للتعديل). ابعتولي طريقة الدفع والعربون وميعاد التركيب.'; try{navigator.clipboard.writeText(msg);}catch(e){} order.textContent='اتنسخت رسالة الطلب ✓';}); body.append(order);
   }else{
    if(row.problem) body.append(make('p',row.problem+'؛ '+row.impact));
    body.append(make('p','اسم الورك فلو: '+row.name),make('p','بيانات الشيت المطلوبة: '+row.data),make('p','في التجربة: '+row.example+'.','gym-example'));
    body.append(make('p','ده مدفوع. الوصف والبيانات جاهزين، والشرح الكامل وملف الورك فلو لسه بيتجهزوا — مش جاهزين للبيع دلوقتي.','gym-small'));
   }
   if(row.json&&!row.paid){const actions=make('div',null,'gym-actions');actions.append(link('نزّل ملف n8n',row.json,true));if(row.pdf){actions.append(link('طريقة التركيب (PDF)',row.pdf,false));}const sl=srvLink(row.name);
-   const open=make('a','افتحيه على السيرفر','gym-link'); open.target='_blank'; open.rel='noopener'; if(sl){open.href=sl;}else{open.href='#';open.addEventListener('click',e=>{e.preventDefault();const b=$('srv-box');if(b)b.scrollIntoView({block:'center'});alert('اكتبي عنوان السيرفر فوق الأول.');});}
+   const open=make('a','افتحيه على السيرفر','gym-link'); open.target='_blank'; open.rel='noopener'; if(sl){open.href=sl;}else{open.href='#';open.addEventListener('click',e=>{e.preventDefault();const b=$('srv-box');if(b)b.scrollIntoView({block:'center'});open.textContent='اكتبي عنوان السيرفر فوق الأول ↑';});}
    const cp=make('button','انسخي الاسم','gym-link'); cp.type='button'; cp.addEventListener('click',()=>{try{navigator.clipboard.writeText(row.name);}catch(e){} cp.textContent='اتنسخ ✓';});
    actions.append(open,cp);
    body.append(actions,make('p','الملف للتنزيل والاستيراد. بعد ما تستورديه على السيرفر، زرار «افتحيه على السيرفر» بيدوّر عليه بالاسم، والاسم متنسخ لو احتجتيه في البحث.','gym-small'));}
@@ -121,7 +127,13 @@ function display(){
 function srvGet(){try{return (localStorage.getItem('wf_server')||'').trim();}catch(e){return '';}}
 function srvSet(v){try{if(v)localStorage.setItem('wf_server',v);else localStorage.removeItem('wf_server');}catch(e){}}
 function srvClean(v){v=(v||'').trim().replace(/\/+$/,'');if(!v)return '';if(!/^https?:\/\//i.test(v))v='https://'+v;try{const u=new URL(v);return u.origin;}catch(e){return '';}}
-function srvLink(name){const b=srvGet();return b?b+'/home/workflows?search='+encodeURIComponent(name):'';}
+function srvLink(name){const b=srvGet();if(!b)return '';
+ /* لو الاسم مطابق لورك فلو واحد بس في دليل اللينكات، افتحه مباشرة؛ غير كده ابحث بالاسم */
+ try{const D=(window.WFLinks&&window.WFLinks.DATA)||[];const m=D.filter(w=>w[2]===name);if(m.length===1)return b+'/workflow/'+encodeURIComponent(m[0][0]);}catch(e){}
+ return b+'/home/workflows?search='+encodeURIComponent(name);}
+const PRICE_KEY='gym_paid_price_v1', PRICE_DEFAULT=1500;
+function priceGet(){try{const v=+localStorage.getItem(PRICE_KEY);return v>0?v:PRICE_DEFAULT;}catch(e){return PRICE_DEFAULT;}}
+function priceSet(v){try{localStorage.setItem(PRICE_KEY,String(v));}catch(e){}}
 function srvBox(){
  let box=$('srv-box'); if(box)return box;
  box=make('div',null,'srv-box'); box.id='srv-box';

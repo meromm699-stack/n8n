@@ -4,6 +4,20 @@
   var app = document.getElementById('app');
   var state = { text: '', facts: null, rank: [], questions: [], answers: {}, result: null, step: 1 };
 
+  /* حفظ كلامك واختياراتك على جهازك بس (مش بيتبعت لأي حد) عشان ما تبدأيش من الأول لو قفلتي الصفحة */
+  var LS_KEY = 'wf_state_v1';
+  function persist() {
+    try { localStorage.setItem(LS_KEY, JSON.stringify({ text: state.text, answers: state.answers || {}, t: Date.now() })); } catch (e) {}
+  }
+  function restore() {
+    try {
+      var v = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+      if (v && typeof v.text === 'string' && v.text.trim()) { state.text = v.text; state.savedText = v.text; state.savedAnswers = v.answers || null; state.restored = true; }
+    } catch (e) {}
+  }
+  function forgetSaved() { try { localStorage.removeItem(LS_KEY); } catch (e) {} state.restored = false; state.savedAnswers = null; state.savedText = ''; }
+  try { localStorage.removeItem('wfgen_gemini_key'); } catch (e) {} /* التطبيق ما بيطلبش مفتاح — بنمسح أي مفتاح قديم متخزن */
+
   var INTENT_LABEL = {
     reminder: 'تذكير', appointments: 'مواعيد', no_show: 'منع الغياب', collection: 'تحصيل',
     report: 'تقرير', owner_report: 'تقرير للمالك', stock: 'مخزون', expiry: 'صلاحية',
@@ -38,6 +52,46 @@
     var pos=/(عايز|عاوزه|عايزه|ابعت|تبعت|يتبعت|رساله|تذكير)[^.!؟]{0,40}(واتساب|واتس)/.test(t)||/(واتساب|واتس)\s+(بس|فقط|للعملاء|للمرضى|للمرضي)/.test(t);
     return neg&&pos;
   }
+
+  /* القنوات المتاحة فعلًا في القوالب: واتساب (رسالة للعميل) وتيليجرام (تنبيه للمالك). أي قناة تانية بنقولها صراحة قبل ما نولّد ملف. */
+  var RE_WA=/(واتساب|واتس|whatsapp|وتساب)/g, RE_TG=/(تيليجرام|تلجرام|تليجرام|telegram)/g;
+  var UNSUPPORTED=[
+    {ar:'الإيميل',re:/(ايميل|اميل|بريد|e-?mail|gmail|جيميل)/g},
+    {ar:'رسايل SMS',re:/(\bsms\b|رساله نصيه|رسايل نصيه|رسائل نصيه)/g},
+    {ar:'سناب شات',re:/(سناب|snapchat)/g},
+    {ar:'إنستجرام',re:/(انستجرام|انستا|instagram)/g},
+    {ar:'فيسبوك / ماسنجر',re:/(فيسبوك|فيس بوك|ماسنجر|messenger|facebook)/g},
+    {ar:'تيك توك',re:/(تيك توك|تيكتوك|tiktok)/g},
+    {ar:'تويتر / X',re:/(تويتر|twitter)/g},
+    {ar:'سلاك',re:/(سلاك|slack)/g},
+    {ar:'فايبر',re:/(فايبر|viber)/g},
+    {ar:'ديسكورد',re:/(ديسكورد|discord)/g},
+    {ar:'مكالمة تليفون تلقائية',re:/(مكالمه تلقائيه|اتصال تلقائي|اتصال صوتي|مكالمات صوتيه)/g}
+  ];
+  /* هل كل ذكر للقناة منفي («مش عايز واتساب» / «من غير واتساب»)؟ بنبص على آخر كلمتين قبل اسم القناة وكلمة بعدها */
+  function mentions(t,re){
+    var pos=false,neg=false,m; re.lastIndex=0;
+    while((m=re.exec(t))){
+      var before=t.slice(Math.max(0,m.index-30),m.index);
+      var cut=Math.max(before.lastIndexOf('.'),before.lastIndexOf('،'),before.lastIndexOf(','),before.lastIndexOf('\n'),before.lastIndexOf('؟'),before.lastIndexOf('!'));
+      if(cut>-1)before=before.slice(cut+1);
+      var after=t.slice(m.index+m[0].length,m.index+m[0].length+10);
+      var isNeg=/(^|\s)(مش|بدون|بلاش|ماعدا|مفيش|لا تبعت|من غير)\s+(\S+\s+){0,2}$/.test(before)||/^\s*(لا|مش|ممنوع|مرفوض)(\s|$)/.test(after)||/(^|\s)من غير\s+(\S+\s+){0,1}$/.test(before);
+      if(isNeg)neg=true;else pos=true;
+    }
+    return {pos:pos,neg:neg};
+  }
+  function channelGate(text){
+    var t=normAr(text), wa=mentions(t,RE_WA), tg=mentions(t,RE_TG), bad=[];
+    UNSUPPORTED.forEach(function(u){ if(mentions(t,u.re).pos)bad.push(u.ar); });
+    var contra=channelContradiction(text)||(wa.pos&&wa.neg)||(tg.pos&&tg.neg);
+    if(contra)return {kind:'contradiction',name:(tg.pos&&tg.neg&&!(wa.pos&&wa.neg))?'تيليجرام':'واتساب'};
+    var supportedWanted=(wa.pos&&!wa.neg)||(tg.pos&&!tg.neg);
+    if(bad.length&&!supportedWanted)return {kind:'unsupported',bad:bad,noWa:wa.neg};
+    if(bad.length)return {kind:'partly',bad:bad};
+    if(wa.neg&&!tg.pos)return {kind:'no_whatsapp'};
+    return null;
+  }
   function templateHasCustomer(t){
     if(!t)return false;
     if(t.sends_customer===false)return false;
@@ -53,7 +107,8 @@
     app.appendChild(card);
   }
   function validateBeforeBuild(){
-    var t=state.rank[0]&&state.rank[0].template;
+    var t=state.rank&&state.rank[0]&&state.rank[0].template;
+    if(!state.facts||!state.answers)return null;
     var wantsWa=state.answers.channel==='whatsapp'||state.answers.channel==='whatsapp_owner'||state.facts.channel==='whatsapp';
     if(channelContradiction(state.text))return {title:'في تناقض في القناة',msg:'كتبتي إنك عايزة واتساب ومش عايزة واتساب في نفس الطلب. عدّلي الوصف واختاري قناة واحدة عشان ما نولّدش ملف غلط.',actions:[{label:'أعد كتابة المشكلة',fn:function(){state.step=1;renderStep1();}}]};
     if(wantsWa&&!templateHasCustomer(t))return {title:'القالب ده ما بيبعتش واتساب للعملاء',msg:'طلبك واتساب للعملاء، لكن أقرب قالب متاح بيبعت تنبيه تيليجرام للمالك بس ومفيهوش مسار واتساب للعميل. مش هنقول إنه مناسب ومش هنولّد ملف مضلل. تقدري تقبلي تيليجرام للمالك بس صراحة، أو تعدّلي الوصف.',actions:[
@@ -100,10 +155,14 @@
     if(!stopRelevant){summary.lines=(summary.lines||[]).filter(function(l){return !/لما يدفع|لما يأكد/.test(l);});}
     var sticky=nodes.filter(function(n){return /stickyNote/i.test(n.type||'')&&/الإعداد/.test(n.name||'');})[0];
     if(sticky){
-      var lines=['⚙️ الإعداد قبل أول تشغيل · '+ar(setup.length)+' خطوات'];
+      var lines=['⚙️ الإعداد قبل أول تشغيل · '+ar(WF.arSteps(setup.length))];
       setup.forEach(function(x,i){lines.push((i+1)+') '+x.title+' ← '+x.where);lines.push('   '+x.what);});
-      sticky.parameters=sticky.parameters||{};sticky.parameters.content=lines.join('\n');sticky.name='⚙️ الإعداد · '+ar(setup.length)+' خطوات';
+      sticky.parameters=sticky.parameters||{};sticky.parameters.content=lines.join('\n');sticky.name='⚙️ الإعداد · '+ar(WF.arSteps(setup.length));
     }
+    /* نفس الرقم في كل مكان: الملاحظات اللي طالعة من المحرك كانت بتعدّ قبل ما نحذف/نضيف خطوات */
+    r.notes=(r.notes||[]).map(function(n){return /^قايمة الإعداد:/.test(n)?('قايمة الإعداد: '+ar(WF.arSteps(setup.length))+' · النودز اللي محتاجة ربط متوقفة لحد ما تتربط، وفي ستيكي نوت جوه الورك فلو فيه نفس الخطوات.'):n;});
+    if(state.channelNote){summary.channel_note=state.channelNote;}
+    summary.file_name=summary.download_name;
     r.summary=summary;r.spec=spec;return r;
   }
 
@@ -128,6 +187,7 @@
       '<section class="card">' +
         '<div class="step-head"><span class="step-num">١</span><h2>احكي المشكلة بكلامك</h2></div>' +
         '<p class="muted" style="margin:0 0 10px">اكتب اللي بيحصل في شغلك بكلامك العادي، وأنا أجهزلك الملف.</p>' +
+        (state.restored ? '<p class="okbox" id="restored" style="margin:0 0 10px">رجّعتلك آخر وصف كتبتيه (متخزن على جهازك بس). <button type="button" class="btn ghost small" id="forget">امسحيه</button></p>' : '') +
         '<textarea id="problem" placeholder="مثال: عندي صيدلية، المرضى بيفضلوا ينسوا ميعاد الدوا، وبنسى أتابعهم...">' + esc(state.text) + '</textarea>' +
         '<div class="examples">' + EXAMPLES.map(function (e, i) { return '<button class="ex" data-ex="' + i + '">' + esc(e.label) + '</button>'; }).join('') + '</div>' +
         '<div id="problem-error" class="warnbox" role="alert" hidden></div><div class="row" style="margin-top:16px"><button class="btn" id="go">كمّل</button></div>' +
@@ -135,9 +195,11 @@
     );
     app.appendChild(card);
     var ta = card.querySelector('#problem');
-    ta.addEventListener('input', function () { state.text = ta.value; });
+    ta.addEventListener('input', function () { state.text = ta.value; persist(); });
+    var fg = card.querySelector('#forget');
+    if (fg) fg.addEventListener('click', function () { forgetSaved(); state.text = ''; state.answers = {}; ta.value = ''; var r = card.querySelector('#restored'); if (r) r.remove(); });
     card.querySelectorAll('[data-ex]').forEach(function (b) {
-      b.addEventListener('click', function () { state.text = EXAMPLES[+b.dataset.ex].text; ta.value = state.text; });
+      b.addEventListener('click', function () { state.text = EXAMPLES[+b.dataset.ex].text; ta.value = state.text; persist(); });
     });
     card.querySelector('#go').addEventListener('click', function () {
       if (!state.text.trim()) { var er=card.querySelector('#problem-error'); er.hidden=false; er.textContent='اكتبي المشكلة الأول بكلامك، أو اختاري مثال جاهز.'; ta.focus(); return; }
@@ -146,17 +208,70 @@
     });
   }
 
-  function analyze() {
-    if(channelContradiction(state.text)){var v=validateBeforeBuild();renderValidation(v.title,v.msg,v.actions);return;}
+  function backToStart() { state.step = 1; renderStep1(); }
+
+  /* opts.override: 'whatsapp' | 'owner' — اختيارك بعد ما عرفتي إن القناة اللي طلبتيها مش متاحة */
+  function analyze(opts) {
+    opts = opts || {};
+    state.channelNote = opts.note || '';
+    var gate = opts.override ? null : channelGate(state.text);
+    if (gate && gate.kind === 'contradiction') {
+      renderValidation('في تناقض في القناة', 'كتبتي إنك عايزة ' + gate.name + ' ومش عايزة ' + gate.name + ' في نفس الطلب. عدّلي الوصف واختاري قناة واحدة عشان ما نولّدش ملف غلط.', [{ label: 'أعدّل الوصف', fn: backToStart }]);
+      return;
+    }
+    if (gate && gate.kind === 'unsupported') {
+      var names = gate.bad.join(' و');
+      var acts = [];
+      if (!gate.noWa) acts.push({ label: 'كمّلي بواتساب للعميل', fn: function () { analyze({ override: 'whatsapp', note: 'طلبتي ' + names + '، لكنها مش متاحة في القوالب. الملف ده بيبعت على واتساب بناءً على اختيارك. الإيميل والرسايل التانية لسه مش متاحة.' }); } });
+      acts.push({ label: 'كمّلي بتيليجرام للمالك بس', fn: function () { analyze({ override: 'owner', note: 'طلبتي ' + names + '، لكنها مش متاحة في القوالب. الملف ده بيبعت تنبيه لتيليجرام المالك بس بناءً على اختيارك.' }); } });
+      acts.push({ label: 'أعدّل الوصف', ghost: true, fn: backToStart });
+      renderValidation('مفيش إرسال عن طريق: ' + names, 'القنوات اللي القوالب بتدعمها دلوقتي: واتساب (رسالة للعميل) وتيليجرام (تنبيه للمالك). ' + 'اللي طلبتيه (' + names + ') مش منهم، ومش هولّد ملف وأقولك إنه مناسب وهو مش كده. اختاري واحدة من المتاح أو عدّلي الوصف.', acts);
+      return;
+    }
     state.facts = WF.extractFacts(state.text);
     state.rank = WF.rankTemplates(state.facts);
     var m = WF.matchCheck(state.text);
     state.match = m;
     if (!m.ok) { state.noMatch = m; state.step = 15; renderNoMatch(); return; }
     state.noMatch = null;
-    state.questions = WF.buildQuestions(state.facts, state.rank[0] && state.rank[0].template);
+    if (gate && gate.kind === 'partly') state.channelNote = 'طلبتي ' + gate.bad.join(' و') + '، لكنها مش متاحة في القوالب. الملف بيستخدم القنوات المتاحة بس (واتساب / تيليجرام).';
+    if (['whatsapp', 'telegram'].indexOf(state.facts.channel) === -1) {
+      var t0 = normAr(state.text);
+      state.facts.channel = mentions(t0, RE_WA).pos ? 'whatsapp' : (mentions(t0, RE_TG).pos ? 'telegram' : null);
+    }
+    if (opts.override) state.facts.channel = opts.override === 'owner' ? 'telegram' : 'whatsapp';
+    var top = state.rank[0] && state.rank[0].template;
+    /* أي اختيار مش هيتطبق نقوله دلوقتي، قبل ما نولّد الملف */
+    state.earlyNotes = [];
+    if (state.facts.hours_before != null && top && !WF.workflowUsesReminderHours(top.workflow || { nodes: [] })) {
+      state.earlyNotes.push('كتبتي إن التذكير قبل الموعد بـ ' + ar(state.facts.hours_before) + ' ساعة، لكن القالب ده مش بيدعم تحديد الساعات قبل الموعد، فالرقم ده مش هيتطبق وهيشتغل بتوقيته الأصلي.');
+    }
+    state.questions = WF.buildQuestions(state.facts, top);
     state.answers = Object.assign({}, state.questions.known || {}, WF.defaultAnswers(state.questions));
+    if (opts.override) state.answers.channel = opts.override === 'owner' ? 'owner_only' : 'whatsapp_owner';
+    /* لو كنتي اخترتي قبل كده على نفس الوصف، بنرجّع اختياراتك */
+    if (state.savedAnswers && state.savedText === state.text) {
+      state.questions.forEach(function (q) {
+        var v = state.savedAnswers[q.id];
+        if (v != null && q.options.some(function (o) { return o.value === v; }) && !(q.id === 'channel' && opts.override)) state.answers[q.id] = v;
+      });
+    }
+    /* «من غير واتساب» والقالب الأقرب بيبعت للعميل: لازم موافقتك الصريحة قبل ما نكمّل بتيليجرام للمالك بس */
+    if (gate && gate.kind === 'no_whatsapp' && templateHasCustomer(top)) {
+      renderValidation('قلتي «من غير واتساب»', 'أقرب قالب لطلبك بيبعت رسالة للعميل على واتساب، وده اللي استبعدتيه. مفيش قالب بيبعت للعميل بقناة تانية. تقدري تقبلي تنبيه تيليجرام للمالك بس (من غير رسالة للعميل)، أو تعدّلي الوصف.', [
+        { label: 'أقبل تيليجرام للمالك بس', fn: function () {
+          state.facts.channel = 'telegram'; state.acceptedOwnerOnly = true;
+          state.questions = WF.buildQuestions(state.facts, top);
+          state.answers = Object.assign({}, state.questions.known || {}, WF.defaultAnswers(state.questions));
+          state.answers.channel = 'owner_only';
+          state.channelNote = 'قلتي «من غير واتساب»، فالملف بيبعت تنبيه تيليجرام لصاحب المكان بس، ومفيش رسالة للعميل.';
+          state.step = 2; persist(); renderStep2();
+        } },
+        { label: 'أعدّل الوصف', ghost: true, fn: backToStart }]);
+      return;
+    }
     state.step = 2;
+    persist();
     renderStep2();
   }
 
@@ -174,11 +289,24 @@
         '<p style="margin:0 0 10px">الطلب اللي كتبتيه مش قريب من أي قالب من القوالب المجرّبة، ومش هخمّن وأركّب لك حاجة مشابهة.</p>' +
         '<p class="muted" style="margin:0 0 6px">أقرب اقتراحات (للمراجعة بس — من غير تركيب ومن غير ملف تحميل):</p>' +
         (sug ? '<ul class="lines">' + sug + '</ul>' : '<p class="muted">مفيش اقتراح قريب حتى.</p>') +
+        '<div class="okbox" style="margin-top:12px"><b>إزاي تكتبي الوصف عشان يتفهم؟</b><ol class="steps-list" style="margin:8px 0 0">' +
+          '<li>اذكري نوع الشغل: ' + esc(sectorsList()) + '.</li>' +
+          '<li>اكتبي المشكلة في جملة واحدة، مثال: «المرضى بينسوا المواعيد» أو «أصناف قربت تنتهي».</li>' +
+          '<li>قولي مين هيستلم الرسالة (العميل ولا صاحب المكان) وعلى أنهي قناة: واتساب أو تيليجرام.</li></ol></div>' +
+        '<p class="muted" style="margin:12px 0 6px">أو جرّبي مثال جاهز:</p><div class="examples">' + EXAMPLES.map(function (e, i) { return '<button class="ex" data-ex2="' + i + '">' + esc(e.label) + '</button>'; }).join('') + '</div>' +
         '<div class="row" style="margin-top:16px"><button class="btn" id="again2">أعد كتابة المشكلة</button></div>' +
       '</section>'
     );
     app.appendChild(card);
     card.querySelector('#again2').addEventListener('click', function () { state.step = 1; renderStep1(); });
+    card.querySelectorAll('[data-ex2]').forEach(function (b) {
+      b.addEventListener('click', function () { state.text = EXAMPLES[+b.dataset.ex2].text; persist(); state.step = 1; renderStep1(); });
+    });
+  }
+  function sectorsList() {
+    var seen = {}, out = [];
+    (WF.TEMPLATES || []).forEach(function (t) { var l = WF.SECTOR_LABEL[t.sector]; if (l && !seen[l]) { seen[l] = 1; out.push(l); } });
+    return out.length ? out.join('، ') : 'عيادة، صيدلية، كوافير…';
   }
 
   function knownChips() {
@@ -187,8 +315,8 @@
     f.intents.slice(0, 5).forEach(function (i) {
       chips.push('<span class="chip">' + esc(INTENT_LABEL[i] || i) + '</span>');
     });
-    if (f.hours_before != null) chips.push('<span class="chip">قبل المعاد بـ ' + ar(f.hours_before) + ' ساعة</span>');
-    if (f.channel) chips.push('<span class="chip">الرسايل تروح في: ' + esc(CHANNEL_LABEL[f.channel] || f.channel) + '</span>');
+    if (f.hours_before != null && state.rank[0] && WF.workflowUsesReminderHours((state.rank[0].template || {}).workflow || { nodes: [] })) chips.push('<span class="chip">قبل المعاد بـ ' + ar(f.hours_before) + ' ساعة</span>');
+    if (f.channel === 'whatsapp' || f.channel === 'telegram') chips.push('<span class="chip">الرسايل تروح في: ' + esc(CHANNEL_LABEL[f.channel]) + '</span>');
     if (f.data_source) chips.push('<span class="chip">البيانات في: ' + esc(SOURCE_LABEL[f.data_source] || f.data_source) + '</span>');
     if (f.business_name) chips.push('<span class="chip">المكان: ' + esc(f.business_name) + '</span>');
     if (f.approval) chips.push('<span class="chip">موافقة بشرية</span>');
@@ -213,6 +341,7 @@
       '<section class="card">' +
         '<div class="step-head"><span class="step-num">٢</span><h2>فهمت كده</h2></div>' +
         '<div class="chips">' + knownChips() + '</div>' +
+        ((state.earlyNotes || []).concat(state.channelNote ? [state.channelNote] : []).map(function (n) { return '<div class="warnbox" style="margin-top:10px">' + esc(n) + '</div>'; }).join('')) +
         (qHtml
           ? '<details class="more"'+(state.editing?' open':'')+'><summary>في ' + ar(state.questions.length) + ' حاجات محتاجة توضيح — افتحها لو عايز تعدّل</summary>' +
               '<p class="muted" style="margin:8px 0 6px">كل سؤال فيه اختيار «الأنسب». لو سيبتيها زي ما هي، هستخدم الأنسب.</p>' + qHtml + '</details>'
@@ -225,6 +354,7 @@
     card.querySelectorAll('.opt').forEach(function (b) {
       b.addEventListener('click', function () {
         state.answers[b.dataset.qid] = b.dataset.val;
+        state.savedAnswers = state.answers; state.savedText = state.text; persist();
         var box = b.closest('.q');
         box.querySelectorAll('.opt').forEach(function (x) { x.classList.remove('sel'); });
         b.classList.add('sel');
@@ -236,6 +366,7 @@
 
   function build(skipValidation) {
     if(!skipValidation){var v=validateBeforeBuild();if(v){renderValidation(v.title,v.msg,v.actions);return;}}
+    state.savedAnswers = state.answers; state.savedText = state.text; persist();
     state.result = postProcessResult(WF.generate({ text: state.text, answers: state.answers }));
     if (state.result.noMatch) { state.noMatch = state.result; state.step = 15; renderNoMatch(); return; }
     state.step = 3;
@@ -255,7 +386,7 @@
     var head = el(
       '<section class="card" id="result-head">' +
         '<p class="nextline">خلصت. اللي عملته في سطر: ' + esc(r.template.solution_ar || s.name) +
-          ' — الملف جاهز تنزّليه، وناقص ' + ar(((s.setup || []).length)) + ' خطوات إعداد بس قبل ما يشتغل (تحت).</p>' +
+          ' — الملف جاهز تنزّليه، وناقص ' + ar(WF.arSteps((s.setup || []).length)) + ' إعداد بس قبل ما يشتغل (تحت).</p>' +
         '<div class="row" style="justify-content:space-between;align-items:flex-start">' +
           '<div><h2 class="result-name">' + esc(s.name) + '</h2>' +
           '<div class="chips"><span class="chip">القالب: ' + esc(r.template.solution_ar || r.template.name) + '</span>' +
@@ -263,8 +394,9 @@
           '<span class="chip ' + (spec.confidence < 0.65 ? 'warn' : '') + '">' + (s.channel_note ? 'راجعي ملاحظة القناة' : (spec.confidence < 0.65 ? 'مش متأكد قوي من الاختيار' : 'مناسب لطلبك')) + '</span>' +
           (r.fallbackUsed ? '<span class="chip grey">قالب آمن عام</span>' : '') +
           (state.demo ? '<span class="chip demo">وضع تجربة · بيانات وهمية</span>' : '') + '</div></div>' +
-          '<div class="row"><button class="btn" id="dl">نزّل الملف</button>' +
+          '<div><div class="row"><button class="btn" id="dl">نزّل الملف</button>' +
           '<button class="btn ghost small" id="copy">انسخ الملف</button></div>' +
+          '<p class="muted" style="margin:6px 0 0;font-size:13px">اسم الملف: <bdi dir="ltr" class="mono" id="fname">' + esc(s.download_name || 'workflow.json') + '</bdi></p></div>' +
         '</div>' +
         '<ul class="lines">' + s.lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>' +
         (s.channel_note ? '<div style="margin-top:12px;padding:12px 14px;border-radius:12px;background:#3a2a12;border:1px solid #8a6a2a;color:#ffe0a3;font-size:14px;line-height:1.7"><b>ملاحظة مهمة عن قناة الرسايل:</b> ' + esc(s.channel_note) + '</div>' : '') +
@@ -273,7 +405,7 @@
     app.appendChild(head);
 
     var stepsCard = el(
-      '<details class="card" id="steps"><summary>إيه اللي هيحصل كل يوم؟</summary><ol class="steps-list">' +
+      '<details class="card" id="steps"><summary>إيه اللي هيحصل؟ (خطوات الورك فلو)</summary><ol class="steps-list">' +
         s.steps.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') +
       '</ol></details>'
     );
@@ -283,6 +415,7 @@
     if (setupList.length) {
       var setupCard = el(
         '<details class="card" id="setup"><summary>إزاي تشغّليها؟ (' + ar(WF.arSteps(setupList.length)) + ')</summary>' +
+          '<p class="muted">الخطوة صفر: نزّلي الملف <bdi dir="ltr" class="mono">' + esc(s.download_name || 'workflow.json') + '</bdi> واستورديه في n8n (Import from file).</p>' +
           '<ol class="steps-list">' + setupList.map(function (x) {
             return '<li><b>' + esc(x.title) + '</b><br><span class="muted">' + esc(x.where) + '</span><br>' + esc(x.what) + '</li>';
           }).join('') + '</ol>' +
@@ -358,8 +491,8 @@
           '<div>القالب</div><div>' + esc(r.template.solution_ar) + ' · ' + esc(WF.SECTOR_LABEL[r.template.sector] || '') + '</div>' +
           '<div>التشغيل</div><div>' + esc(spec.trigger.type === 'event' ? 'عند حدث' : (spec.trigger.every === 'hour' ? 'كل ساعة' : spec.trigger.every === 'week' ? 'أسبوعي' : 'يومي الساعة ' + ar(spec.trigger.at))) + '</div>' +
           '<div>مصدر البيانات</div><div>' + esc((SOURCE_LABEL[spec.data_source_requested] || SOURCE_LABEL[spec.data_source] || spec.data_source) + (spec.data_source_requested && spec.data_source_requested!=='google_sheets' ? ' → يتنقل لشيت جوجل قبل التشغيل' : '')) + '</div>' +
-          '<div>القناة</div><div>' + esc(spec.channel === 'owner_only' ? 'المالك بس (تيليجرام)' : 'واتساب للعميل + ملخص للمالك') + '</div>' +
-          '<div>قبل المعاد</div><div>' + ar(spec.timing.hours_before) + ' ساعة</div>' +
+          '<div>القناة (حسب الملف فعلًا)</div><div>' + esc(s.channel_text || (spec.channel === 'owner_only' ? 'المالك بس (تيليجرام)' : 'واتساب للعميل + ملخص للمالك')) + '</div>' +
+          (s.timing_applied ? '<div>قبل المعاد</div><div>' + ar(spec.timing.hours_before) + ' ساعة</div>' : '') +
           '<div>شروط التوقف</div><div>' + esc(spec.stop_conditions.map(function (x) { return STOP_LABEL[x] || x; }).join('، ')) + '</div>' +
           '<div>موافقة بشرية</div><div>' + (spec.needs_human_approval ? 'آه' : 'لأ') + '</div>' +
           '<div>المنطقة الزمنية</div><div>توقيت القاهرة</div>' +
@@ -420,43 +553,10 @@
     return true;
   }
 
-  function renderAiSettings() {
-    var box = document.getElementById('ai-setup');
-    if (!box) return;
-    var input = box.querySelector('#ai-key');
-    var status = box.querySelector('#ai-status');
-    var btn = box.querySelector('#ai-save');
-    function paint() {
-      var k = '';
-      try { k = localStorage.getItem('wfgen_gemini_key') || ''; } catch (e) { k = ''; }
-      status.textContent = k
-        ? '✓ مفتاح محفوظ في المتصفح (' + k.slice(0, 4) + '…' + k.slice(-4) + ') · مسار الـAI جاهز للتجربة'
-        : 'مفيش مفتاح · المحرّك شغال بالقواعد وده كافي لاختيار القالب';
-    }
-    btn.addEventListener('click', function () {
-      var v = (input.value || '').trim();
-      try { if (v) localStorage.setItem('wfgen_gemini_key', v); else localStorage.removeItem('wfgen_gemini_key'); } catch (e) {}
-      input.value = '';
-      paint();
-    });
-    var testBtn = box.querySelector('#ai-test');
-    if (testBtn) testBtn.addEventListener('click', async function () {
-      var k = '';
-      try { k = localStorage.getItem('wfgen_gemini_key') || ''; } catch (e) { k = ''; }
-      if (!k) { status.textContent = 'حط المفتاح الأول وبعدين اختبريه.'; return; }
-      status.textContent = 'بجرّب المفتاح…';
-      var r = await WF.aiCall(k, 'اكتب كلمة واحدة: جاهز');
-      status.textContent = r.ok
-        ? ('✓ المفتاح شغال · الموديل: ' + r.model + ' · رد: ' + String(r.text || '').slice(0, 40))
-        : ('✗ المفتاح ما اشتغلش · ' + r.error);
-    });
-    paint();
-  }
-
   var cnt = document.getElementById('tpl-count');
   if (cnt && window.WF && WF.TEMPLATES) cnt.textContent = ar(WF.TEMPLATES.length);
 
-  renderAiSettings();
+  restore();
   if (!demo()) renderStep1();
   window.__state = state; window.__wfFix={channelContradiction:channelContradiction,templateHasCustomer:templateHasCustomer,postProcessResult:postProcessResult,validateBeforeBuild:validateBeforeBuild};
 })();
@@ -540,18 +640,32 @@
     ];
   }
 
-  var STATUSES = ['لسه', 'اتكلمت', 'رد', 'عرض', 'عربون'];
+  var STATUSES = ['لسه', 'اتكلمت', 'رد', 'عرض', 'عربون', 'رفض'];
+  var REFUSED = 'رفض';
+  function statusLabel(st) { return st === REFUSED ? 'رفض — ما نكلموش تاني' : st; }
+  function normName(n) { return String(n == null ? '' : n).replace(/[\u064B-\u0652\u0640]/g, '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim().toLowerCase(); }
+  /* المكان ده رفض قبل كده؟ (بالاسم) */
+  function isRefused(leads, name) {
+    var n = normName(name); if (!n) return false;
+    return (leads || []).some(function (l) { return l.status === REFUSED && normName(l.name) === n; });
+  }
+  /* اللي محتاج متابعة لحد تاريخ معيّن — من غير اللي رفض أو دفع عربون */
+  function dueFollowups(leads, todayISO) {
+    return (leads || []).filter(function (l) {
+      return l.status !== REFUSED && l.status !== 'عربون' && l.followup && l.followup <= todayISO;
+    });
+  }
 
   function toCSV(leads) {
     function cell(v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }
     var rows = [['اسم المكان', 'القطاع', 'الحالة', 'ملاحظة', 'تاريخ المتابعة'].join(',')];
     (leads || []).forEach(function (l) {
-      rows.push([cell(l.name), cell(sectorOf(l.sector).label), cell(l.status), cell(l.note), cell(l.followup)].join(','));
+      rows.push([cell(l.name), cell(sectorOf(l.sector).label), cell(statusLabel(l.status)), cell(l.note), cell(l.status === REFUSED ? '' : l.followup)].join(','));
     });
     return '﻿' + rows.join('\n');
   }
 
-  var Hunter = { SECTORS: SECTORS, STATUSES: STATUSES, searchLinks: searchLinks, buildMessage: buildMessage, buildFollowup: buildFollowup, buildObjection: buildObjection, demoScript: demoScript, plan14: plan14, toCSV: toCSV };
+  var Hunter = { SECTORS: SECTORS, STATUSES: STATUSES, statusLabel: statusLabel, isRefused: isRefused, dueFollowups: dueFollowups, searchLinks: searchLinks, buildMessage: buildMessage, buildFollowup: buildFollowup, buildObjection: buildObjection, demoScript: demoScript, plan14: plan14, toCSV: toCSV };
   if (typeof module !== 'undefined' && module.exports) { module.exports = Hunter; }
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   window.Hunter = Hunter;
@@ -588,13 +702,13 @@
     '<details class="hunter-details"><summary>متتبع العملاء</summary>' +
       '<div class="hunter-grid">' +
         '<label>اسم المكان<input id="h-lead-name" type="text"></label>' +
-        '<label>الحالة<select id="h-lead-status">' + STATUSES.map(function (s) { return '<option>' + s + '</option>'; }).join('') + '</select></label>' +
+        '<label>الحالة<select id="h-lead-status">' + STATUSES.map(function (s) { return '<option value="' + s + '">' + esc(statusLabel(s)) + '</option>'; }).join('') + '</select></label>' +
         '<label>تاريخ المتابعة<input id="h-lead-date" type="date"></label>' +
         '<label>ملاحظة<input id="h-lead-note" type="text"></label>' +
       '</div>' +
       '<div class="row" style="margin-top:10px"><button type="button" class="btn small" id="h-lead-add">ضيفي للمتتبع</button>' +
       '<button type="button" class="btn ghost small" id="h-lead-csv">نزّلي المتتبع CSV</button></div>' +
-      '<div id="h-leads"></div></details>' +
+      '<div id="h-due" aria-live="polite"></div><div id="h-leads"></div></details>' +
     '<details class="hunter-details"><summary>خطة ١٤ يوم</summary><ol>' + plan14().map(function (d) { return '<li>' + esc(d) + '</li>'; }).join('') + '</ol>' +
       '<p class="muted">هدف الـ١٤ يوم: ٦٠ مكان، ١٢ محادثة حقيقية، ٦ عروض، وعميل واحد يدفع عربون. دي أهداف شغل مش وعد دخل.</p></details>';
 
@@ -612,12 +726,13 @@
 
   function renderReplies() {
     var sector = val('#h-sector'), place = val('#h-place');
-    var items = [
+    var refused = isRefused(leads, place);
+    var items = refused ? [] : [
       ['رسالة متابعة (بعد كام يوم)', buildFollowup(sector, place)],
       ['رد على «غالي»', buildObjection(sector, 'expensive', prices)],
       ['رد على «ابعت تفاصيل»', buildObjection(sector, 'details', prices)]
     ];
-    root.querySelector('#h-replies').innerHTML = items.map(function (it) {
+    root.querySelector('#h-replies').innerHTML = refused ? '<p class="hunter-warn" role="alert">🚫 «' + esc(place) + '» رفض قبل كده. ما نكلموش تاني، ومفيش رسالة متابعة ليه.</p>' : items.map(function (it) {
       return '<div class="hunter-msg"><b>' + esc(it[0]) + '</b><p>' + esc(it[1]) + '</p>' + copyBtn(it[1]) + '</div>';
     }).join('');
     root.querySelector('#h-script').innerHTML = demoScript(sector).map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('');
@@ -638,16 +753,28 @@
     });
   }
 
+  function today() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function renderLeads() {
-    var box = root.querySelector('#h-leads');
+    var box = root.querySelector('#h-leads'), due = root.querySelector('#h-due');
+    var dl = dueFollowups(leads, today());
+    due.innerHTML = dl.length ? '<p class="hunter-warn"><b>محتاجة تتابعي النهاردة (' + dl.length + '):</b> ' + dl.map(function (l) { return esc(l.name); }).join('، ') + '</p>' : '';
     if (!leads.length) { box.innerHTML = '<p class="muted">لسه مفيش أماكن في المتتبع. ضيفي أول مكان فوق.</p>'; return; }
     box.innerHTML = '<ul class="hunter-leads">' + leads.map(function (l, i) {
-      return '<li><b>' + esc(l.name) + '</b> — ' + esc(sectorOf(l.sector).label) + ' — ' + esc(l.status) +
-        (l.followup ? ' — متابعة: ' + esc(l.followup) : '') + (l.note ? ' — ' + esc(l.note) : '') +
+      var ref = l.status === REFUSED;
+      return '<li class="' + (ref ? 'lead-refused' : '') + '"><b>' + esc(l.name) + '</b> — ' + esc(sectorOf(l.sector).label) + ' — ' +
+        '<select class="lead-st" data-st="' + i + '" aria-label="حالة ' + esc(l.name) + '">' + STATUSES.map(function (s) { return '<option value="' + s + '"' + (s === l.status ? ' selected' : '') + '>' + esc(statusLabel(s)) + '</option>'; }).join('') + '</select>' +
+        (ref ? ' <span class="lead-stop">🚫 ما نكلموش تاني</span>' : (l.followup ? ' — متابعة: ' + esc(l.followup) : '')) + (l.note ? ' — ' + esc(l.note) : '') +
         ' <button type="button" class="btn ghost small" data-del="' + i + '">شيل</button></li>';
     }).join('') + '</ul>';
     box.querySelectorAll('[data-del]').forEach(function (b) {
-      b.addEventListener('click', function () { leads.splice(+b.getAttribute('data-del'), 1); save('hunter_leads_v1', leads); renderLeads(); });
+      b.addEventListener('click', function () { leads.splice(+b.getAttribute('data-del'), 1); save('hunter_leads_v1', leads); renderLeads(); renderReplies(); });
+    });
+    box.querySelectorAll('[data-st]').forEach(function (sel) {
+      sel.addEventListener('change', function () {
+        var l = leads[+sel.getAttribute('data-st')]; if (!l) return;
+        l.status = sel.value; if (l.status === REFUSED) l.followup = '';
+        save('hunter_leads_v1', leads); renderLeads(); renderReplies();
+      });
     });
   }
 
@@ -659,6 +786,10 @@
   });
 
   root.querySelector('#h-msg').addEventListener('click', function () {
+    if (isRefused(leads, val('#h-place'))) {
+      root.querySelector('#h-out').innerHTML = '<p class="hunter-warn" role="alert">🚫 «' + esc(val('#h-place')) + '» رفض قبل كده. ما نكلموش تاني، ومفيش رسالة ليه.</p>';
+      renderReplies(); return;
+    }
     var msg = buildMessage(val('#h-sector'), val('#h-place'));
     root.querySelector('#h-out').innerHTML = '<div class="hunter-msg"><b>رسالة التواصل — راجعيها قبل الإرسال</b><p>' + esc(msg) + '</p>' + copyBtn(msg) + '</div>';
     renderReplies();
@@ -670,8 +801,8 @@
   root.querySelector('#h-lead-add').addEventListener('click', function () {
     var name = val('#h-lead-name') || val('#h-place');
     if (!name) { root.querySelector('#h-lead-name').focus(); return; }
-    leads.push({ name: name, sector: val('#h-sector'), status: val('#h-lead-status'), note: val('#h-lead-note'), followup: val('#h-lead-date') });
-    save('hunter_leads_v1', leads); renderLeads();
+    leads.push({ name: name, sector: val('#h-sector'), status: val('#h-lead-status'), note: val('#h-lead-note'), followup: val('#h-lead-status') === REFUSED ? '' : val('#h-lead-date') });
+    save('hunter_leads_v1', leads); renderLeads(); renderReplies();
   });
 
   root.querySelector('#h-lead-csv').addEventListener('click', function () {

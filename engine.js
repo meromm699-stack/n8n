@@ -279,7 +279,7 @@
     google_sheets: ['شيت', 'جوجل شيت', 'جوجل شيتس', 'اكسل', 'excel', 'google sheet', 'سبريد'],
     system: ['نظام', 'برنامج', 'crm', 'ابليكيشن', 'ابلكيشن'],
     paper: ['ورق', 'دفتر', 'دفاتر', 'ورقيات', 'كشكول'],
-    whatsapp_only: ['واتساب بس', 'كل حاجه علي الواتساب', 'الرسايل علي الواتساب']
+    whatsapp_only: ['بياناتي علي الواتساب', 'البيانات علي الواتساب', 'الحجوزات علي الواتساب', 'الحجز علي الواتساب', 'بنسجل علي الواتساب', 'كل حاجه علي الواتساب', 'الرسايل علي الواتساب']
   };
 
   var APPROVAL_KW = ['موافقه', 'يوافق', 'مراجعه قبل الارسال', 'قبل ما يتبعت', 'اشوف الرساله', 'اوافق', 'مراجعه بشريه'];
@@ -342,16 +342,22 @@
     if (hourM && facts.trigger) facts.trigger.at_hour = Math.min(23, parseInt(hourM[1], 10));
 
     var hb = null;
-    var m = t.match(/قبل\s*(\d{1,3})\s*(ساعه|ساعات|يوم|ايام|يومين|اسبوع)/);
+    var tt = t.replace(/ـ/g, '');
+    var m = tt.match(/قبل\s*(?:(?:ال)?(?:موعد|معاد|ميعاد|حجز|كشف|زياره|انتهاء)\s*)?(?:ب\s*)?(\d{1,3})\s*(ساعتين|ساعه|ساعات|يومين|يوم|ايام|اسبوعين|اسبوع)/);
     if (m) {
       var n = parseInt(m[1], 10);
       if (/ساع/.test(m[2])) hb = n;
       else if (/يومين/.test(m[2])) hb = n * 24;
       else if (/اسبوع/.test(m[2])) hb = n * 24 * 7;
       else hb = n * 24;
-    } else if (/قبل يوم|قبلها بيوم|يوم قبل/.test(t)) hb = 24;
-    else if (/قبل 3 ساعات|قبل تلات ساعات|قبل ساعتين/.test(t)) hb = 3;
-    else if (/قبل اسبوع/.test(t)) hb = 168;
+    } else {
+      var m2 = tt.match(/قبل\s*(?:(?:ال)?(?:موعد|معاد|ميعاد|حجز|كشف|زياره|انتهاء)\s*)?(?:ب\s*)?(ساعتين|ساعه|يومين|يوم|اسبوعين|اسبوع)(?!\S)/)
+        || tt.match(/(?:قبلها|قبله|قبلهم)\s*(?:ب\s*)?(ساعتين|ساعه|يومين|يوم|اسبوعين|اسبوع)(?!\S)/)
+        || tt.match(/(?:^|\s)ب(ساعتين|يومين|اسبوعين)\s*قبل/);
+      if (m2) hb = ({ 'ساعتين': 2, 'ساعه': 1, 'يومين': 48, 'يوم': 24, 'اسبوعين': 336, 'اسبوع': 168 })[m2[1]];
+      else if (/قبل يوم|قبلها بيوم|يوم قبل/.test(tt)) hb = 24;
+      else if (/قبل 3 ساعات|قبل تلات ساعات/.test(tt)) hb = 3;
+    }
     facts.hours_before = hb;
 
     if (/دفع|سدد|مسدد|مدفوع/.test(t)) facts.stops.push('paid');
@@ -563,7 +569,7 @@
     var stopRelevant = !template ? true : (template.sends_customer !== false && (template.tags || []).some(function (x) { return STOP_TAGS.indexOf(x) !== -1; }));
     for (var i = 0; i < QUESTIONS.length; i++) {
       var q = QUESTIONS[i];
-      if (q.onlyIf === 'timing' && template && !isTimingTemplate(template)) continue;
+      if (q.onlyIf === 'timing' && template && (!isTimingTemplate(template) || !workflowUsesReminderHours(template.workflow || { nodes: [] }))) continue;
       if (q.id === 'stop' && !stopRelevant) continue;
       var k = q.known(facts);
       if (q.id === 'channel' && facts.channel_negated && facts.channel_negated.length) {
@@ -658,7 +664,8 @@
   function findConfigNode(wf) {
     for (var i = 0; i < wf.nodes.length; i++) {
       var n = wf.nodes[i];
-      if (n.type === 'n8n-nodes-base.code' && String(n.name).indexOf('عدّلي') !== -1) return n;
+      /* القوالب كلها اسم نود الإعدادات فيها «عدّل هنا» (مذكر)، والقالب العام «عدّلي هنا» — لازم الاتنين، وإلا مفيش تعديل بيتطبّق على الإعدادات */
+      if (n.type === 'n8n-nodes-base.code' && /عدّل(ي)?\s*هنا|عدل(ي)?\s*هنا/.test(String(n.name))) return n;
     }
     return null;
   }
@@ -1348,8 +1355,8 @@
         '\n\n🛠️ اتبنى بالمواصفات دي:\n' +
         '• القالب: ' + template.id + '\n' +
         '• التشغيل: ' + (spec.trigger.type === 'event' ? 'عند حدث' : (spec.trigger.every === 'hour' ? 'كل ساعة' : spec.trigger.every === 'week' ? 'أسبوعي' : 'يومي ' + timeLabel(spec))) + '\n' +
-        '• قبل المعاد بـ: ' + spec.timing.hours_before + ' ساعة\n' +
-        '• القناة: ' + (spec.channel === 'owner_only' ? 'المالك بس (تيليجرام)' : 'واتساب للعميل + ملخص للمالك') + '\n' +
+        ((workflowUsesReminderHours(wf) && isTimingTemplate(template)) ? '• قبل المعاد بـ: ' + spec.timing.hours_before + ' ساعة\n' : '') +
+        '• القناة: ' + channelText(actualChannel(wf)) + '\n' +
         '• بيوقف عند: ' + spec.stop_conditions.join('، ') + '\n' +
         '• موافقة بشرية: ' + (spec.needs_human_approval ? 'آه' : 'لأ');
     }
@@ -1762,7 +1769,7 @@
           if (v && typeof v === 'object' && !Array.isArray(v)) walk(v, path);
           else if (typeof v === 'string' && /token|key|secret/i.test(k)) {
             var t = v.trim();
-            if (t && !/PUT_|حطي|حُطّي|هنا|placeholder|your/i.test(t) && t.length > 8) credProblems.push('سرّ متخزن في ' + path);
+            if (t && !/PUT_|حط|حُط|هنا|placeholder|your/i.test(t) && t.length > 8) credProblems.push('سرّ متخزن في ' + path);
           }
         });
       })(cfgJson, '');
@@ -2583,7 +2590,7 @@
     if (t === 'webhook') return 'بيستقبل طلب جديد على الويب هوك ' + (n.parameters.path || '');
     if (t === 'whatsAppTrigger') return 'بيستقبل رسالة واتساب جديدة ويرد عليها';
     if (t === 'code') {
-      if (String(n.name).indexOf('عدّلي') !== -1) return 'بيقرا الإعدادات (اسم المكان، الشيت، الأرقام)';
+      if (/عدّل(ي)?\s*هنا|عدل(ي)?\s*هنا/.test(String(n.name))) return 'بيقرا الإعدادات (اسم المكان، الشيت، الأرقام)';
       var nm = displayName(n.name);
       if (/ملخص|تقرير/.test(nm)) return 'بيجهز ملخص للمالك';
       if (/سجل/.test(nm)) return 'بيجهز سطر سجل الإرسال';
@@ -2674,6 +2681,25 @@
     ];
   }
 
+  /* هل الورك فلو فعلًا فيه إعداد «قبل المعاد بكام ساعة»؟ بنشوف الكود نفسه، مش القالب بس. */
+  function workflowUsesReminderHours(wf) {
+    try {
+      var node = findConfigNode(wf);
+      if (!node) return false;
+      return parseConfig(node.parameters.jsCode).entries.some(function (e) { return isReminderHoursKey(e.key); });
+    } catch (e) { return false; }
+  }
+  /* القناة الفعلية جوه الملف: بيبعت للعميل ولا للمالك بس */
+  function actualChannel(wf) {
+    var toCustomer = false, toOwner = false;
+    try { toCustomer = customerSendNodes(wf).length > 0; } catch (e) {}
+    toOwner = wf.nodes.some(function (n) { return /telegram/i.test(n.type || '') || /api\.telegram\.org/i.test(JSON.stringify(n.parameters || {})); });
+    return toCustomer ? (toOwner ? 'whatsapp_owner' : 'whatsapp') : 'owner_only';
+  }
+  function channelText(kind) {
+    return kind === 'owner_only' ? 'المالك بس (تيليجرام)' : (kind === 'whatsapp' ? 'واتساب للعميل' : 'واتساب للعميل + ملخص للمالك على تيليجرام');
+  }
+
   function buildSummary(wf, spec, template, checks, dry) {
     var cfgNode = findConfigNode(wf);
     var cfgJson = null;
@@ -2703,14 +2729,24 @@
       if (d && steps.indexOf(d) === -1) steps.push(d);
     });
 
-    var failing = checks.filter(function (c) { return c.status === 'fail'; }).length;
-    var passed = checks.filter(function (c) { return c.status === 'pass' || c.status === 'fixed'; }).length;
+    var all = checks.slice();
+    if (dry) all.push({ status: dry.status === 'ok' ? 'pass' : (dry.status === 'skipped' ? 'skipped' : 'fail'), skipped: dry.status === 'skipped' });
+    var skipped = all.filter(function (c) { return c.skipped || c.status === 'skipped'; }).length;
+    var failing = all.filter(function (c) { return c.status === 'fail'; }).length;
+    var passed = all.filter(function (c) { return (c.status === 'pass' || c.status === 'fixed') && !c.skipped; }).length;
+    var timingOn = workflowUsesReminderHours(wf) && isTimingTemplate(template);
+    var chKind = actualChannel(wf);
+    var ownerOnly = chKind === 'owner_only';
+    var cadenceText = spec.trigger.type === 'event' ? 'بيشتغل لما يحصل حدث' : 'بيشتغل ' + (spec.trigger.every === 'hour' ? 'كل ساعة' : spec.trigger.every === 'week' ? 'كل أسبوع' : 'كل يوم الساعة ' + timeLabel(spec));
+    var checksText = failing
+      ? ('فحوص الملف: عدّى ' + ar(passed) + ' من ' + ar(all.length) + (skipped ? ' · متخطي ' + ar(skipped) : '') + ' · فشل ' + ar(failing) + ' (محتاجين مراجعة)')
+      : ('فحوص الملف: عدّى ' + ar(passed) + ' من ' + ar(all.length) + (skipped ? ' · متخطي ' + ar(skipped) + ' (مش اتعملوا)' : '') + ' · فشل ٠');
 
     var lines = [
-      'المشكلة: ' + (template.problem_ar || '') + ' · ' + (spec.channel === 'owner_only' ? 'محتاجة متابعة يومية توصل لصاحب المكان.' : 'محتاجة متابعة تلقائية من غير ما حد يفتكر كل يوم.'),
-      'العلاج: ورك فلو «' + (wf.name || '') + '» مبني على قالب مجرّب · ' + (spec.trigger.type === 'event' ? 'بيشتغل لما يحصل حدث' : 'بيشتغل ' + (spec.trigger.every === 'hour' ? 'كل ساعة' : spec.trigger.every === 'week' ? 'كل أسبوع' : 'كل يوم الساعة ' + timeLabel(spec))) + '، وقبل المعاد بـ ' + ar(spec.timing.hours_before) + ' ساعة.',
-      'النتيجة: ' + (spec.channel === 'owner_only' ? 'تنبيه واحد لصاحب المكان' : 'رسالة للعميل على واتساب + ملخص للمالك') + '، وكل إرسال متسجل عشان ما يتكررش.',
-      'فحوص الملف: ' + (failing ? ar(failing) + ' فحص محتاج مراجعة' : 'الفحوص الفنية (' + ar(checks.length) + ') عدّت كلها') + ' — والفحوص دي بتتأكد إن ملف n8n سليم ومترابط، مش إن القالب مناسب لطلبك. المطابقة اتبنت على: ' + ((function () {
+      'المشكلة: ' + (template.problem_ar || '') + ' · ' + (ownerOnly ? 'محتاجة متابعة يومية توصل لصاحب المكان.' : 'محتاجة متابعة تلقائية من غير ما حد يفتكر كل يوم.'),
+      'العلاج: ورك فلو «' + (wf.name || '') + '» مبني على قالب مجرّب · ' + cadenceText + (timingOn ? '، وقبل المعاد بـ ' + ar(spec.timing.hours_before) + ' ساعة' : '') + '.',
+      'النتيجة: ' + (ownerOnly ? 'تنبيه واحد لصاحب المكان' : (chKind === 'whatsapp' ? 'رسالة للعميل على واتساب' : 'رسالة للعميل على واتساب + ملخص للمالك')) + '، وكل إرسال متسجل عشان ما يتكررش.',
+      checksText + ' — والفحوص دي بتتأكد إن ملف n8n سليم ومترابط، مش إن القالب مناسب لطلبك. المطابقة اتبنت على: ' + ((function () {
         var why = (spec.match_why && spec.match_why.length) ? spec.match_why : [];
         // بنشيل أي كلمة إنجليزية خام من اللي بيتعرض على الشاشة
         var clean = why.map(function (w) {
@@ -2730,7 +2766,11 @@
       usage: usageSteps(spec, template, wf),
       checks_passed: passed,
       checks_failed: failing,
-      checks_total: checks.length,
+      checks_skipped: skipped,
+      checks_total: all.length,
+      timing_applied: timingOn,
+      channel_actual: chKind,
+      channel_text: channelText(chKind),
       dry_run: dry,
       download_name: (function () {
         var base = 'wf-' + String(template.sector || 'flow') + '-' + String(template.id || 'x');
@@ -2774,6 +2814,9 @@
     parseConfig: parseConfig,
     evalConfig: evalConfig,
     triggerNodes: triggerNodes,
-    customerSendNodes: customerSendNodes
+    customerSendNodes: customerSendNodes,
+    actualChannel: actualChannel,
+    channelText: channelText,
+    workflowUsesReminderHours: workflowUsesReminderHours
   };
 });
