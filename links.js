@@ -9,11 +9,18 @@
   var GROUPS = [
     { key: 'all', label: 'الكل', test: function () { return true; } },
     { key: 'pub', label: 'منشورة', test: function (w) { return w[1] === 1; } },
-    { key: 'sale', label: 'للبيع', test: function (w) { return /جاهز للبيع/.test(w[2]); } },
+    { key: 'sale', label: 'للبيع', test: function (w) { return !!tier(w); } },
+    { key: 'sub', label: 'باشتراك واتساب', test: function (w) { return tier(w) === 'sub'; } },
     { key: 'sect', label: 'قطاعات', test: function (w) { return SECTOR_RE.test(w[2]); } },
     { key: 'hn', label: 'همسة ونادر', test: function (w) { return HN_RE.test(w[2]); } },
     { key: 'gen', label: 'محلات ومكاتب', test: function (w) { return !(w[1] === 1 || /جاهز للبيع/.test(w[2]) || SECTOR_RE.test(w[2]) || HN_RE.test(w[2])); } }
   ];
+  /* محتاجين اشتراك واتساب بيزنس على حساب العميل */
+  var SUB = {}; ["jfxAyPomP2ib5Lz1", "6AYJIgYmeGorIDhm", "ecArNiWt5reusFox", "MB3Iogwf72fah0Kl", "1rVnzK94qd4rjQ2e", "ABKtOARLWrd46t8U", "n13KAoAnwKi1cO4e", "pInktie48MmGNBL6", "DsRRgKnmBY6duWrA", "0ngEoaIEYWMlGJhu", "eTYbYbkTkZCvB6n4", "44PetSTeIrbBJHlu", "uv9tJYbPzvtf0w8M", "q0jMbYjvJGepqEYX", "fVylP7dfwqPw11iK", "wrmMUxzrWdBupe2T", "8p6qG8Hle4jTjZTg", "NWcYKcsZm5VszyZ7", "7XRJBu7gE3Jo1toI", "sYX5rxJycKvQFFqq", "Y7CtnOhboPVcI5dg", "ETp7tbAedYWQz37V", "e8OA4Pv5MwblqWhg", "lAH0T4vQm37SNaje", "W4GtRvjSmbOLrOUu", "VgcddcZj2ux0XRMG", "QQnD6IPkVNwx64g3", "H5qwXVX99zm2sij6", "8KFJQ9IV44a4bORH", "IQvQyAH529U2zaWT", "RAwEKp4kPxlCbgC9", "K98HUmzONx4D6EQb", "GbnreLXoOOpcsGIt", "EvFteDgCSzYrmtQt", "borS3sElGj0oBbI8", "PRK9neqA3LcoZqkk", "sjohoHI9kZ7tmI3e", "QDhEhZoHyhsezdrL", "q7OXdDXlugBxzAHH"].forEach(function (i) { SUB[i] = 1; });
+  function isHN(w) { return HN_RE.test(w[2]) && !SECTOR_RE.test(w[2]) && !/جاهز للبيع/.test(w[2]); }
+  function tier(w) { if (isHN(w)) return ''; if (SUB[w[0]] || /جاهز للبيع/.test(w[2])) return 'sub'; return /تحليلات|^جيم (09|1[0-4]) /.test(w[2]) ? 'report' : 'simple'; }
+  var TIERS = { simple: { key: 'price_simple_v1', def: 750, label: 'بسيط — من غير اشتراك' }, report: { key: 'gym_paid_price_v1', def: 1500, label: 'تقارير أرباح — من غير اشتراك' }, sub: { key: 'price_sub_v1', def: 3500, label: 'باشتراك واتساب' } };
+  function price(t) { try { var v = +localStorage.getItem(TIERS[t].key); return v > 0 ? v : TIERS[t].def; } catch (e) { return TIERS[t].def; } }
   function norm(s) {
     return String(s || '').toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ی/g, 'ي').replace(/\s+/g, ' ').trim();
   }
@@ -30,7 +37,7 @@
   function ar(n) { return String(n).replace(/[0-9]/g, function (c) { return '٠١٢٣٤٥٦٧٨٩'[+c]; }); }
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 
-  var api = { DATA: DATA, GROUPS: GROUPS, filter: filter, counts: counts, norm: norm, linkFor: linkFor };
+  var api = { DATA: DATA, GROUPS: GROUPS, filter: filter, counts: counts, tier: tier, norm: norm, linkFor: linkFor };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; }
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   window.WFLinks = api;
@@ -45,11 +52,12 @@
     '<div class="srv-box" id="ld-srv"><b>عنوان سيرفر n8n بتاعك</b> <span class="gym-small">— بيتحفظ في جهازك بس، ومفيش باسورد ولا مفاتيح هنا.</span>' +
       '<div class="srv-row"><input id="ld-srv-in" type="url" dir="ltr" placeholder="مثال: https://your-n8n.example.com" aria-label="عنوان سيرفر n8n">' +
       '<button type="button" class="btn small" id="ld-srv-save">احفظي</button><span class="gym-small" id="ld-srv-msg" role="status"></span></div></div>' +
+    '<details class="hunter-details"><summary>أسعارك (مقترحة، غيّريها براحتك)</summary>' + Object.keys(TIERS).map(function (k) { return '<p class="gym-price"><b>' + TIERS[k].label + '</b> <input class="gym-price-in" type="number" min="0" step="50" data-lt="' + k + '" aria-label="سعر ' + TIERS[k].label + '"> ج.م</p>'; }).join('') + '<p class="muted">اشتراك الواتساب نفسه على العميل، مش من السعر ده.</p></details>' +
     '<input id="ld-q" class="ld-search" type="search" placeholder="دوري بالاسم… مثال: جيم أو تذكير" aria-label="دوري على ورك فلو بالاسم">' +
     '<div class="ld-chips" id="ld-chips" role="tablist" aria-label="مجموعات الورك فلو"></div>' +
     '<p class="muted" id="ld-count" role="status"></p>' +
     '<ul class="ld-list" id="ld-list"></ul>' +
-    '<p class="muted" style="margin-top:14px">«منشورة» يعني شغّالة دلوقتي على السيرفر. الباقي مش منشور لحد ما إنتي تراجعيه وتنشريه بنفسك. الورك فلو اللي ليه علامة «للبيع» جاهز للعرض على عميل، لكن التفعيل عند العميل بيتم بعد العربون وبعد ما العميل يوصّل حساباته بنفسه.</p>';
+    '<p class="muted" style="margin-top:14px">«منشورة» يعني شغّالة دلوقتي على السيرفر. الباقي مش منشور لحد ما إنتي تراجعيه وتنشريه بنفسك. كله للبيع ما عدا بتوع همسة ونادر. التفعيل عند العميل بعد العربون، وهو يوصّل حساباته بنفسه.</p>';
 
   var inp = root.querySelector('#ld-srv-in'), msg = root.querySelector('#ld-srv-msg');
   inp.value = srvGet();
@@ -70,6 +78,10 @@
   });
   root.querySelector('#ld-q').addEventListener('input', function (e) { state.q = e.target.value; render(); });
 
+  var pins = [].slice.call(root.querySelectorAll('[data-lt]'));
+  function syncPrices() { pins.forEach(function (i) { i.value = price(i.getAttribute('data-lt')); }); render(); }
+  pins.forEach(function (i) { i.value = price(i.getAttribute('data-lt')); i.addEventListener('change', function () { var k = i.getAttribute('data-lt'), v = Math.round(+i.value || 0); try { localStorage.setItem(TIERS[k].key, String(v > 0 ? v : TIERS[k].def)); } catch (e) {} window.dispatchEvent(new Event('wf-price')); }); });
+  window.addEventListener('wf-price', syncPrices);
   function syncServer() { inp.value = srvGet(); render(); }
   window.addEventListener('wf-server', syncServer);
   window.addEventListener('storage', function (e) { if (e.key === 'wf_server') syncServer(); });
@@ -78,13 +90,13 @@
     root.querySelector('#ld-count').textContent = rows.length ? ('معروض ' + ar(rows.length) + ' من ' + ar(DATA.length)) : 'مفيش ورك فلو بالاسم ده.';
     var hasSrv = !!srvGet();
     list.innerHTML = rows.map(function (w) {
-      var sale = /جاهز للبيع/.test(w[2]);
+      var t = tier(w);
       var open = hasSrv
         ? '<a class="ld-open" target="_blank" rel="noopener" href="' + esc(linkFor(w)) + '">افتحيه</a>'
         : '<span class="ld-nolink">اكتبي عنوان السيرفر فوق عشان يظهر اللينك</span>';
       return '<li class="ld-item"><div class="ld-name">' + esc(w[2]) + '</div><div class="ld-meta">' +
         '<span class="ld-badge ' + (w[1] ? 'on' : 'off') + '">' + (w[1] ? 'منشورة' : 'غير منشورة') + '</span>' +
-        (sale ? '<span class="ld-badge sale">للبيع</span>' : '') +
+        (t ? '<span class="ld-badge sale">للبيع · ' + price(t) + ' ج.م</span>' : '') + (t === 'sub' ? '<span class="ld-badge">باشتراك واتساب</span>' : '') +
         '<bdi dir="ltr" class="ld-id">' + esc(w[0].slice(-4)) + '</bdi></div>' + open + '</li>';
     }).join('');
   }
