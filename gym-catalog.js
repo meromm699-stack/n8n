@@ -107,6 +107,7 @@ function display(){
    body.append(pr);
    body.append(make('p','طريقة الطلب: ١) انسخي رسالة الطلب. ٢) ابعتيها بنفسك لصاحب الخدمة. ٣) نتفق على السعر وبعد العربون يتجهز الملف ويتركب. مفيش تركيب قبل عربون، والتجربة الأول على رقمك. الملف والشرح الكامل مقفولين لحد الاتفاق والدفع.','gym-small'));
    const order=make('button','انسخي رسالة طلب الحل المدفوع','gym-link'); order.type='button'; order.addEventListener('click',()=>{const msg='أهلًا، عايزة أطلب الحل المدفوع «'+row.title+'» لنشاط '+act.name+'. السعر المقترح '+priceGet()+' جنيه لمرة واحدة (قابل للتعديل). ابعتولي طريقة الدفع والعربون وميعاد التركيب.'; try{navigator.clipboard.writeText(msg);}catch(e){} order.textContent='اتنسخت رسالة الطلب ✓';}); body.append(order);
+   const psl=srvLink(row.name); if(psl){const po=make('a','افتحيه على السيرفر (ليكي إنتي)','gym-link'); po.target='_blank'; po.rel='noopener'; po.href=psl; body.append(document.createTextNode(' '),po);}
   }else{
    if(row.problem) body.append(make('p',row.problem+'؛ '+row.impact));
    body.append(make('p','اسم الورك فلو: '+row.name),make('p','بيانات الشيت المطلوبة: '+row.data),make('p','في التجربة: '+row.example+'.','gym-example'));

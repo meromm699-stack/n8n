@@ -385,7 +385,7 @@
   /* ---------- اختيار أقرب قالب ---------- */
 
   function templateText(t) {
-    return norm([t.name, t.problem_ar, t.solution_ar, (t.tags || []).join(' ')].join(' '));
+    return norm([t.match_name || t.name, t.problem_ar, t.solution_ar, (t.tags || []).join(' ')].join(' '));
   }
 
   var SECTOR_ALIAS = { maintenance: 'garage' };
@@ -1015,8 +1015,15 @@
     var ev = dedupeEvidence(wf);
     if (ev.logic) return null;
     var append = ev.append;
-    if (!append || !append.parameters || !append.parameters.sheetName) {
-      // مفيش تاب سجل · بنستخدم ذاكرة الورك فلو (static data) كمسجل إرسال
+    if (append && append.parameters && append.parameters.sheetName) {
+      var appendTab = JSON.stringify(append.parameters.sheetName);
+      var readTabs = wf.nodes.filter(function (n) {
+        return n.type === 'n8n-nodes-base.googleSheets' && n.parameters && n.parameters.operation !== 'append';
+      }).map(function (n) { return JSON.stringify(n.parameters.sheetName); });
+      if (readTabs.indexOf(appendTab) !== -1) return null; // نفس تاب المصدر · منع التكرار لازم يكون بعمود حالة
+    }
+    {
+      // ذاكرة الورك فلو (static data) كمسجل إرسال — من غير نود قراية زيادة مش متوصلة
       var t2 = sends[0];
       var preds2 = [];
       Object.keys(wf.connections).forEach(function (from) {
@@ -1071,72 +1078,32 @@
       wf.connections[g2] = { main: [[{ node: t2.name, type: 'main', index: 0 }]] };
       return 'منع التكرار: القالب ماكانش فيه سجل، فضفت نود «' + g2 + '» بيمسك آخر إرسال في ذاكرة الورك فلو.';
     }
-    var appendTab = JSON.stringify(append.parameters.sheetName);
-    var readTabs = wf.nodes.filter(function (n) {
-      return n.type === 'n8n-nodes-base.googleSheets' && n.parameters && n.parameters.operation !== 'append';
-    }).map(function (n) { return JSON.stringify(n.parameters.sheetName); });
-    if (readTabs.indexOf(appendTab) !== -1) return null; // نفس تاب المصدر · منع التكرار لازم يكون بعمود حالة
+  }
 
-    var logName = '🗂️ اقرأ سجل الإرسال';
-    if (!wf.nodes.some(function (n) { return n.name === logName; })) {
-      wf.nodes.push({
-        parameters: {
-          authentication: 'oAuth2', resource: 'sheet', operation: 'read',
-          documentId: deepClone(append.parameters.documentId),
-          sheetName: deepClone(append.parameters.sheetName),
-          options: {}
-        },
-        id: newId(), name: logName, type: 'n8n-nodes-base.googleSheets', typeVersion: 4.7,
-        position: [(append.position || [0, 0])[0] - 240, (append.position || [0, 0])[1] + 200]
-      });
-    }
-
-    var guardName = '🚫 منع التكرار';
-    var guardCode = [
-      '// 🚫 حارس منع التكرار · ما يتبعتش لنفس الرقم مرتين في نفس اليوم',
-      'const items = $input.all().map(function (i) { return i.json; });',
-      "const log = $('" + logName + "').all().map(function (i) { return i.json; });",
-      'function digits(v) { return String(v == null ? \'\' : v).replace(/[^0-9]/g, \'\'); }',
-      'function phoneOf(o) {',
-      '  if (!o || typeof o !== \'object\') return \'\';',
-      '  var direct = [o.phone, o.to, o.mobile, o.wa_to, o.wa_phone];',
-      '  for (var i = 0; i < direct.length; i++) { var d = digits(direct[i]); if (d.length >= 10 && d.length <= 15) return d; }',
-      '  var keys = Object.keys(o);',
-      '  for (var k = 0; k < keys.length; k++) {',
-      '    var v = o[keys[k]];',
-      '    if (typeof v !== \'string\' && typeof v !== \'number\') continue;',
-      '    var d2 = digits(v);',
-      '    if (d2.length >= 10 && d2.length <= 15 && String(v).trim().length <= 18) return d2;',
-      '  }',
-      '  return \'\';',
-      '}',
-      'var today = new Date().toISOString().slice(0, 10);',
-      'var sent = new Set();',
-      'for (var j = 0; j < log.length; j++) { var p = phoneOf(log[j]); if (p) sent.add(p + \'|\' + today); }',
-      'return items.filter(function (o) { var p = phoneOf(o); if (!p) return true; return !sent.has(p + \'|\' + today); });'
-    ].join('\n');
-
-    var target = sends[0];
-    var preds = [];
-    Object.keys(wf.connections).forEach(function (from) {
-      (wf.connections[from].main || []).forEach(function (outs) {
-        (outs || []).forEach(function (o) { if (o.node === target.name) preds.push(from); });
-      });
+  /* بيانات التجربة كانت موجودة ومش متوصلة: من غير شيت بنشغّل التجربة، وبعد كتابة الشيت بنقرا منه */
+  function wireTrialData(wf, cfgNode, newId) {
+    var has = {}; wf.nodes.forEach(function (n) { has[n.name] = n; });
+    var trial = has['🧪 بيانات تجربة'], empty = has['🗂️ سجل فاضي'];
+    if (!cfgNode || !trial || !empty) return;
+    var c = wf.connections[cfgNode.name], outs = c && c.main && c.main[0];
+    if (!outs || !outs.some(function (o) { return o.node === '📥 اقرأ الشيت (CSV)'; })) return;
+    var wired = Object.keys(wf.connections).some(function (f) {
+      return (wf.connections[f].main || []).some(function (a) { return (a || []).some(function (o) { return o.node === trial.name; }); });
     });
-    if (!preds.length) return null;
-
+    if (wired) return;
+    var gate = '🔌 الشيت محتاج ربط؟', ref = "={{ $('" + cfgNode.name + "').first().json.";
+    var pos = cfgNode.position || [0, 0];
     wf.nodes.push({
-      parameters: { mode: 'runOnceForAllItems', language: 'javaScript', jsCode: guardCode },
-      id: newId(), name: guardName, type: 'n8n-nodes-base.code', typeVersion: 2,
-      position: [(target.position || [0, 0])[0] - 220, (target.position || [0, 0])[1] - 220]
+      parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose', version: 2 }, combinator: 'and', conditions: [
+        { id: 'c1', leftValue: ref + 'sheetId }}', rightValue: 'PUT_', operator: { type: 'string', operation: 'startsWith' } },
+        { id: 'c2', leftValue: ref + 'sheetCsvUrl || "" }}', rightValue: '', operator: { type: 'string', operation: 'equals' } }
+      ] }, options: {} },
+      id: newId(), name: gate, type: 'n8n-nodes-base.if', typeVersion: SERVER_NODE_VERSIONS['n8n-nodes-base.if'], position: [pos[0] + 120, pos[1]]
     });
-    preds.forEach(function (p) {
-      (wf.connections[p].main || []).forEach(function (arr) {
-        arr.forEach(function (o) { if (o.node === target.name) o.node = guardName; });
-      });
-    });
-    wf.connections[guardName] = { main: [[{ node: target.name, type: 'main', index: 0 }]] };
-    return 'منع التكرار: القالب ماكانش فيه حارس، فضفت نود «' + guardName + '» بيقرا سجل الإرسال ويمنع تكرار نفس الرقم في نفس اليوم.';
+    var to = function (n) { return { node: n, type: 'main', index: 0 }; };
+    wf.connections[cfgNode.name] = { main: [[to(gate)]] };
+    wf.connections[gate] = { main: [[to(trial.name), to(empty.name)], outs] };
+    wf.nodes.forEach(function (n) { if (/\.merge$/.test(n.type) && n.parameters && n.parameters.numberInputs > 2) n.parameters.numberInputs = 2; });
   }
 
   function compose(template, spec, opts) {
@@ -1146,6 +1113,10 @@
     var patches = [], notes = [], warnings = [];
     var cfgNode = findConfigNode(wf);
     var newId = idFactory(wf);
+    if (cfgNode && /whatsapp_phone_number_id/.test(JSON.stringify(wf.nodes)) && !/whatsapp_phone_number_id/.test(cfgNode.parameters.jsCode)) {
+      cfgNode.parameters.jsCode = cfgNode.parameters.jsCode.replace(/(\n\s*)(owner_whatsapp\s*:)/, "$1// رقم تعريف واتساب الأعمال من Meta (اختياري)$1whatsapp_phone_number_id: 'PUT_WHATSAPP_PHONE_NUMBER_ID',$1$2");
+    }
+    wireTrialData(wf, cfgNode, newId);
 
     // tags: n8n بيستوردها كـ [{name: "..."}]، والنص الخام بيكسر الاستيراد
     var rawTags = Array.isArray(wf.tags) ? wf.tags : [];
@@ -1177,7 +1148,7 @@
 
     var business = spec.settings.business_name && spec.settings.business_name !== PLACEHOLDERS.business ? spec.settings.business_name : null;
     var oldName = wf.name;
-    wf.name = (business ? business + ' · ' : '') + template.solution_ar;
+    wf.name = (business ? business + ' · ' : '') + (template.title_ar || template.solution_ar);
     patches.push({ where: 'اسم الورك فلو', key: 'name', from: oldName, to: wf.name });
 
     wf.settings = wf.settings || {};

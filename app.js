@@ -389,7 +389,7 @@
           ' — الملف جاهز تنزّليه، وناقص ' + ar(WF.arSteps((s.setup || []).length)) + ' إعداد بس قبل ما يشتغل (تحت).</p>' +
         '<div class="row" style="justify-content:space-between;align-items:flex-start">' +
           '<div><h2 class="result-name">' + esc(s.name) + '</h2>' +
-          '<div class="chips"><span class="chip">القالب: ' + esc(r.template.solution_ar || r.template.name) + '</span>' +
+          '<div class="chips"><span class="chip">القالب: ' + esc(r.template.name) + '</span>' +
           '<span class="chip grey">' + esc(WF.SECTOR_LABEL[r.template.sector] || '') + '</span>' +
           '<span class="chip ' + (spec.confidence < 0.65 ? 'warn' : '') + '">' + (s.channel_note ? 'راجعي ملاحظة القناة' : (spec.confidence < 0.65 ? 'مش متأكد قوي من الاختيار' : 'مناسب لطلبك')) + '</span>' +
           (r.fallbackUsed ? '<span class="chip grey">قالب آمن عام</span>' : '') +
