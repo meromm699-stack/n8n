@@ -188,14 +188,20 @@ if ('serviceWorker' in navigator) {
   }
   function reload(force){
     try{ sessionStorage.setItem(KEY,BUILD); }catch(e){}
-    var u=location.pathname+'?v='+Date.now()+location.hash;
+    var target=(window.__HM_TARGET||BUILD);
+    var u=location.pathname+'?b='+encodeURIComponent(target)+location.hash;
     location.replace(u);
+  }
+  function tried(b){
+    /* الرابط نفسه بيفتكر إننا جرّبنا نحدّث — مش بيعتمد على أي تخزين */
+    return location.search.indexOf('b='+encodeURIComponent(b))>-1;
   }
   function check(){
     fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(d){
       if(!d||!d.build||d.build===BUILD) return;
+      window.__HM_TARGET=d.build;
       var seen=null; try{ seen=sessionStorage.getItem(KEY); }catch(e){}
-      if(seen===d.build){ bar('فيه نسخة أحدث — دوس اتحدّث'); return; }
+      if(seen===d.build || tried(d.build)){ bar('فيه نسخة أحدث — دوس اتحدّث'); return; }
       bar('بنجدّد النسخة…');
       try{ sessionStorage.setItem(KEY,d.build); }catch(e){}
       setTimeout(function(){ reload(); },600);
