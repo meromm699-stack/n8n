@@ -168,7 +168,7 @@
     },
     {
       "parameters": {
-        "content": "## 🚀 ابدئي من هنا\n\n**تجربة دلوقتي (من غير أي حساب):** دوسي Execute workflow وافتحي «النتيجة».\n\n---\n### التشغيل الحقيقي — ٣ خطوات بس\n\n**١) الشيت:** اعملي شيت جوجل فيه تاب اسمه «التقييمات»\nوأول صف فيه الأعمدة دي بالظبط:\nالتاريخ · العميل · التقييم · شكوى\n\n**٢) اللينك:** افتحي نود «الإعداد» والصقي لينك الشيت مكان PUT_SHEET_ID_HERE، واحفظي.\n\n**٣) دوسي Publish** من فوق. وهيشتغل لوحده: تقرير أسبوعي السبت ٩ صباحًا.\n\n---\n**أول مرة بس:** افتحي نود «قراءة شيت جوجل» واربطي حساب جوجل.\n\n**عايزة توقفيه؟** Unpublish من نفس المكان.\n\nلو ملاحظة تانية هنا قالت «غيّري demo» أو «فعّلي نود القراءة»، تجاهليها: بقوا أوتوماتيك.",
+        "content": "## 🚀 ابدئي من هنا\n\n**تجربة دلوقتي (من غير أي حساب):** دوسي Execute workflow وافتحي «النتيجة».\n\n---\n### التشغيل الحقيقي — ٣ خطوات بس\n\n**١) الشيت:** اعملي شيت جوجل فيه تاب اسمه «التقييمات»\nوأول صف فيه الأعمدة دي بالظبط:\nالتاريخ · العميل · التقييم · شكوى\n\n**٢) اللينك:** افتحي نود «الإعداد» والصقي لينك الشيت مكان PUT_SHEET_ID_HERE، واحفظي.\n\n**٣) دوسي Publish** من فوق. وهيشتغل لوحده: تقرير أسبوعي السبت ٩ صباحًا.\n\n---\n**أول مرة بس:** افتحي نود «قراءة شيت جوجل» واربطي حساب جوجل.\n\n**عايزة توقفيه؟** Unpublish من نفس المكان.\n\nلو ملاحظة تانية هنا قالت «غيّري demo» أو «فعّلي نود القراءة»، تجاهليها: بقوا أوتوماتيك.\n\n---\n**📲 عايزة التقرير يتبعت على تيليجرام؟** افتحي «✉️ اكتب الرسالة» وحطي رقم شات العميل مكان PUT_CLIENT_CHAT_ID، وبعدها افتحي «📲 ابعت على تيليجرام» واختاري الحساب وفعّليه (هو مقفول لحد ما تربطي العميل).",
         "height": 620,
         "width": 440,
         "color": 4
@@ -181,6 +181,40 @@
         -540,
         -570
       ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// رقم الشات اللي التقرير بيروحله — حطي رقم العميل مكان PUT_CLIENT_CHAT_ID\nconst chatId='PUT_CLIENT_CHAT_ID';\nconst items=$input.all().map(i=>i.json);\nconst first=items[0]||{};\nlet demo=false;try{demo=!!$('الإعداد').first().json.demo}catch(e){}\nconst r='عدد' in first?first:{'وضع':demo?'تجربة':'','عدد':items.length,'قايمة':items};\nconst clean=s=>String(s).replace(/[_\\s]+/g,' ').replace(/[*]/g,'×').replace(/[\\[]/g,'(').replace(/[\\]]/g,')').replace(/\\x60/g,\"'\").trim();\nconst val=v=>v===null||v===undefined||v===''?'—':v===true?'نعم':v===false?'لا':typeof v==='number'?(Number.isInteger(v)?String(v):String(Math.round(v*100)/100)):Array.isArray(v)?(v.length?v.map(val).join('، '):'—'):typeof v==='object'?Object.entries(v).map(([k,x])=>clean(k)+' '+val(x)).join('، '):clean(v);\nconst skip=['وضع','حالة_الاختبار','تقرير','عدد','صفوف_ناقصة','صفوف_معروضة_بحد_أقصى'];\nconst day=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Cairo'}).format(new Date()).replace(/\\//g,'-');\nconst MAX=30;\nconst lines=[];\nlet shown=0;\nfor(const [k,v] of Object.entries(r)){\n  if(skip.includes(k)) continue;\n  if(Array.isArray(v)){\n    if(!v.length) continue;\n    shown+=v.length;\n    if(typeof v[0]!=='object'||v[0]===null){lines.push(clean(k)+': '+val(v));continue;}\n    lines.push('');\n    if(!['قايمة','حالات'].includes(k)) lines.push(clean(k)+':');\n    v.slice(0,MAX).forEach(x=>lines.push('• '+Object.entries(x).map(([a,b])=>clean(a)+': '+val(b)).join(' — ')));\n    if(v.length>MAX) lines.push('… وكمان '+(v.length-MAX)+' في الشيت.');\n  }else lines.push(clean(k)+': '+val(v));\n}\nconst count=Number(r['عدد']);\nif(Number.isNaN(count)) throw new Error('شكل النتيجة مش متوقع، فالرسالة ما اتبعتتش.');\nif(count>0&&!lines.length) throw new Error('فيه حالات بس القايمة فاضية، فالرسالة ما اتبعتتش.');\nlet text=(r['وضع']==='تجربة'?'🧪 تجربة ببيانات وهمية\\n':'')+'📋 '+clean($workflow.name)+'\\n'+day+'\\n';\ntext+=count===0&&!shown?'\\nمفيش حاجة محتاجة متابعة النهاردة. ✅':'\\n'+lines.join('\\n').trim();\nif(Number(r['صفوف_ناقصة'])) text+='\\n\\n⚠️ فيه '+r['صفوف_ناقصة']+' صف ناقص بيانات في الشيت.';\nif(text.length>3900) text=text.slice(0,3800)+'\\n… الباقي في نود «النتيجة» والشيت.';\nreturn [{json:{chatId,text}}];"
+      },
+      "id": "9c7a5667-9847-4d66-9665-41baebcfa74e",
+      "name": "✉️ اكتب الرسالة",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1080,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "1772b583-5cb3-4276-890d-039b36253411",
+      "name": "📲 ابعت على تيليجرام",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1310,
+        40
+      ],
+      "disabled": true
     }
   ],
   "connections": {
@@ -251,6 +285,28 @@
         [
           {
             "node": "النتيجة",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "النتيجة": {
+      "main": [
+        [
+          {
+            "node": "✉️ اكتب الرسالة",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "✉️ اكتب الرسالة": {
+      "main": [
+        [
+          {
+            "node": "📲 ابعت على تيليجرام",
             "type": "main",
             "index": 0
           }

@@ -129,7 +129,7 @@ function srvLink(name){const b=srvGet();if(!b)return '';
  /* لو الاسم مطابق لورك فلو واحد بس في دليل اللينكات، افتحه مباشرة؛ غير كده ابحث بالاسم */
  try{const D=(window.WFLinks&&window.WFLinks.DATA)||[];const m=D.filter(w=>w[2]===name);if(m.length===1)return b+'/workflow/'+encodeURIComponent(m[0][0]);}catch(e){}
  return b+'/home/workflows?search='+encodeURIComponent(name);}
-const EASY_STEPS=['دوسي «افتحيه على السيرفر» — هو موجود هناك جاهز.','جرّبيه الأول من غير أي حساب: دوسي Execute workflow وافتحي «النتيجة».','للتشغيل الحقيقي: افتحي نود «الإعداد» والصقي لينك شيت جوجل مكان PUT_SHEET_ID_HERE. اسم التاب والأعمدة مكتوبين في ملاحظة «🚀 ابدئي من هنا».','أول مرة بس: افتحي نود «قراءة شيت جوجل» واربطي حساب جوجل.','دوسي Publish. وعشان توقفيه: Unpublish.'];
+const EASY_STEPS=['دوسي «افتحيه على السيرفر» — هو موجود هناك جاهز.','جرّبيه الأول من غير أي حساب: دوسي Execute workflow وافتحي «النتيجة».','للتشغيل الحقيقي: افتحي نود «الإعداد» والصقي لينك شيت جوجل مكان PUT_SHEET_ID_HERE. اسم التاب والأعمدة مكتوبين في ملاحظة «🚀 ابدئي من هنا».','أول مرة بس: افتحي نود «قراءة شيت جوجل» واربطي حساب جوجل.','التقرير بيتبعتلك على تيليجرام للتجربة. لما ييجي عميل: افتحي «✉️ اكتب الرسالة» وحطي رقم الشات بتاعه مكان رقمك.','دوسي Publish. وعشان توقفيه: Unpublish.'];
 /* الأسعار ليكي إنتي: كله للبيع. من غير اشتراكات أقل، وباشتراك واتساب أعلى (في دليل اللينكات) */
 const TIERS={simple:{key:'price_simple_v1',def:750},report:{key:'gym_paid_price_v1',def:1500}};
 const tierOf=row=>row.paid?'report':'simple';
