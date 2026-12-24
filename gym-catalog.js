@@ -125,7 +125,10 @@ function display(){
 
 /* ===== لينك الحل على سيرفر n8n بتاعك (العنوان بيتحفظ في جهازك بس، مش في الكود) ===== */
 function srvGet(){try{return (localStorage.getItem('wf_server')||'').trim();}catch(e){return '';}}
-function srvSet(v){try{if(v)localStorage.setItem('wf_server',v);else localStorage.removeItem('wf_server');}catch(e){}}
+function srvSet(v){try{if(v)localStorage.setItem('wf_server',v);else localStorage.removeItem('wf_server');}catch(e){} try{window.dispatchEvent(new Event('wf-server'));}catch(e){}}
+/* العنوان بيتحفظ مرة واحدة: أي مكان يتغيّر فيه، الباقي يتحدّث فورًا */
+function srvSync(){const i=document.querySelector('#srv-box input');if(i)i.value=srvGet();try{if(current&&!activityView.hidden)display();}catch(e){}}
+window.addEventListener('wf-server',srvSync);window.addEventListener('storage',e=>{if(e.key==='wf_server')srvSync();});
 function srvClean(v){v=(v||'').trim().replace(/\/+$/,'');if(!v)return '';if(!/^https?:\/\//i.test(v))v='https://'+v;try{const u=new URL(v);return u.origin;}catch(e){return '';}}
 function srvLink(name){const b=srvGet();if(!b)return '';
  /* لو الاسم مطابق لورك فلو واحد بس في دليل اللينكات، افتحه مباشرة؛ غير كده ابحث بالاسم */

@@ -24,7 +24,7 @@
   }
   function counts() { var o = {}; GROUPS.forEach(function (g) { o[g.key] = DATA.filter(g.test).length; }); return o; }
   function srvGet() { try { return (localStorage.getItem('wf_server') || '').trim(); } catch (e) { return ''; } }
-  function srvSet(v) { try { if (v) localStorage.setItem('wf_server', v); else localStorage.removeItem('wf_server'); } catch (e) {} }
+  function srvSet(v) { try { if (v) localStorage.setItem('wf_server', v); else localStorage.removeItem('wf_server'); } catch (e) {} try { window.dispatchEvent(new Event('wf-server')); } catch (e) {} }
   function srvClean(v) { v = (v || '').trim().replace(/\/+$/, ''); if (!v) return ''; if (!/^https?:\/\//i.test(v)) v = 'https://' + v; try { return new URL(v).origin; } catch (e) { return ''; } }
   function linkFor(w) { var b = srvGet(); return b ? b + '/workflow/' + encodeURIComponent(w[0]) : ''; }
   function ar(n) { return String(n).replace(/[0-9]/g, function (c) { return '٠١٢٣٤٥٦٧٨٩'[+c]; }); }
@@ -70,6 +70,9 @@
   });
   root.querySelector('#ld-q').addEventListener('input', function (e) { state.q = e.target.value; render(); });
 
+  function syncServer() { inp.value = srvGet(); render(); }
+  window.addEventListener('wf-server', syncServer);
+  window.addEventListener('storage', function (e) { if (e.key === 'wf_server') syncServer(); });
   function render() {
     var rows = filter(state.group, state.q), list = root.querySelector('#ld-list');
     root.querySelector('#ld-count').textContent = rows.length ? ('معروض ' + ar(rows.length) + ' من ' + ar(DATA.length)) : 'مفيش ورك فلو بالاسم ده.';
