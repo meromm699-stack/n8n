@@ -37,7 +37,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const demo=true;\nconst demoCase='full'; // full: بيانات كاملة / quiet: يوم عادي / empty: شيت فاضي\nconst sheetId='PUT_SHEET_ID_HERE';\nconst tab=\"الحركات\";\nconst limit=10;\nconst limitLabel='عدد النتائج';\nconst minMargin=10;\nconst maxWaste=2;\nconst days=60;\nconst cols={\"date\":\"التاريخ\",\"revenue\":\"سعر البيع\",\"cost\":\"سعر التكلفة\",\"qty\":\"الكمية\",\"type\":\"الحالة\"};\nconst revenueIsUnit=true;\nconst costIsUnit=true;\nconst saleValue=\"مباع\";\nconst wasteValue=\"فاقد\";\nconst outValue=\"\";\nconst cancelValue=\"\";\nconst maxCancel=10;\nconst today=\"2026-12-20\";\nif(!demo && !/^[A-Za-z0-9_-]{15,}$/.test(sheetId)) throw new Error('حط آيدي شيت جوجل في نود الإعداد قبل تشغيل البيانات الحقيقية.');\nif(!tab.trim()) throw new Error('اكتب اسم التاب في نود الإعداد.');\nreturn [{json:{demo,demoCase,sheetId,tab,limit,minMargin,maxWaste,days,revenueIsUnit,costIsUnit,saleValue,wasteValue,outValue,cancelValue,maxCancel,today,...cols}}];"
+        "jsCode": "// ⬇️ الصقي لينك شيت جوجل بين العلامتين (بدل PUT_SHEET_ID_HERE) — ده الحاجة الوحيدة اللي بتتغير\nconst sheetLink='PUT_SHEET_ID_HERE';\n// من هنا وتحت أوتوماتيك: طول ما مفيش لينك بيشتغل ببيانات تجربة، ولما تحطيه بيقرا الشيت بتاعك\nconst sheetId=(sheetLink.match(/\\/d\\/([A-Za-z0-9_-]+)/)||[])[1]||sheetLink.trim();\nconst demo=sheetId.startsWith('PUT_');\nconst demoCase='full'; // full: بيانات كاملة / quiet: يوم عادي / empty: شيت فاضي\nconst tab=\"الحركات\";\nconst limit=10;\nconst limitLabel='عدد النتائج';\nconst minMargin=10;\nconst maxWaste=2;\nconst days=60;\nconst cols={\"date\":\"التاريخ\",\"revenue\":\"سعر البيع\",\"cost\":\"سعر التكلفة\",\"qty\":\"الكمية\",\"type\":\"الحالة\"};\nconst revenueIsUnit=true;\nconst costIsUnit=true;\nconst saleValue=\"مباع\";\nconst wasteValue=\"فاقد\";\nconst outValue=\"\";\nconst cancelValue=\"\";\nconst maxCancel=10;\nconst today=\"2026-12-20\";\nif(!demo && !/^[A-Za-z0-9_-]{15,}$/.test(sheetId)) throw new Error('حط آيدي شيت جوجل في نود الإعداد قبل تشغيل البيانات الحقيقية.');\nif(!tab.trim()) throw new Error('اكتب اسم التاب في نود الإعداد.');\nreturn [{json:{demo,demoCase,sheetId,tab,limit,minMargin,maxWaste,days,revenueIsUnit,costIsUnit,saleValue,wasteValue,outValue,cancelValue,maxCancel,today,...cols}}];"
       },
       "id": "node-setup",
       "name": "الإعداد",
@@ -158,6 +158,22 @@
       "position": [
         -360,
         220
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 🚀 ابدئي من هنا\n\n**تجربة دلوقتي (من غير أي حساب):** دوسي Execute workflow وافتحي «النتيجة».\n\n---\n### التشغيل الحقيقي — ٣ خطوات بس\n\n**١) الشيت:** اعملي شيت جوجل فيه تاب اسمه «الحركات»\nوأول صف فيه الأعمدة دي بالظبط:\nالتاريخ · الفرع · الصنف · الكمية · سعر البيع · سعر التكلفة · الحالة\n\n**٢) اللينك:** افتحي نود «الإعداد» والصقي لينك الشيت مكان PUT_SHEET_ID_HERE، واحفظي.\n\n**٣) دوسي Publish** من فوق. وهيشتغل لوحده: تقرير يومي ٩ صباحًا.\n\n---\n**أول مرة بس:** افتحي نود «قراءة شيت جوجل» واربطي حساب جوجل.\n\n**عايزة توقفيه؟** Unpublish من نفس المكان.\n\nلو ملاحظة تانية هنا قالت «غيّري demo» أو «فعّلي نود القراءة»، تجاهليها: بقوا أوتوماتيك.",
+        "height": 620,
+        "width": 440,
+        "color": 4
+      },
+      "id": "65c6cdc4-d3fa-43be-9f07-5c1f1c8d69d9",
+      "name": "🚀 ابدئي من هنا",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -860,
+        -260
       ]
     }
   ],

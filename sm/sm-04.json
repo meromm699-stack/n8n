@@ -1,254 +1,269 @@
 {
- "name": "سوبر ماركت 04 — فرق الجرد والفاقد",
- "nodes": [
-  {
-   "parameters": {},
-   "id": "sm-04-trig-manual",
-   "name": "تجربة يدوي",
-   "type": "n8n-nodes-base.manualTrigger",
-   "typeVersion": 1,
-   "position": [
-    -40,
-    -20
-   ]
-  },
-  {
-   "parameters": {
-    "rule": {
-     "interval": [
-      {
-       "field": "days",
-       "daysInterval": 1,
-       "triggerAtHour": 9,
-       "triggerAtMinute": 0
-      }
-     ]
+  "name": "سوبر ماركت 04 — فرق الجرد والفاقد",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "sm-04-trig-manual",
+      "name": "تجربة يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "sm-04-trig-sched",
+      "name": "تقرير أسبوعي يوم السبت ٩ صباحًا",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -40,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// ⬇️ الصقي لينك شيت جوجل بين العلامتين (بدل PUT_SHEET_ID_HERE) — ده الحاجة الوحيدة اللي بتتغير\nconst sheetLink='PUT_SHEET_ID_HERE';\n// من هنا وتحت أوتوماتيك: طول ما مفيش لينك بيشتغل ببيانات تجربة، ولما تحطيه بيقرا الشيت بتاعك\nconst sheetId=(sheetLink.match(/\\/d\\/([A-Za-z0-9_-]+)/)||[])[1]||sheetLink.trim();\nconst demo=sheetId.startsWith('PUT_');\nconst demoCase='full'; // full: حالة مستحقة / quiet: حالة عادية / empty: شيت فاضي\nconst tab=\"الجرد\";\nconst minValue=50; const limit=200;\nif(!demo && !/^[A-Za-z0-9_-]{15,}$/.test(sheetId.startsWith('PUT_')?'':sheetId)) throw new Error('حط آيدي شيت جوجل في نود الإعداد قبل تشغيل البيانات الحقيقية.');\nif(!tab.trim())throw new Error('راجع اسم التاب في نود الإعداد.');\nreturn [{json:{demo,demoCase,sheetId,tab,minValue,limit}}];"
+      },
+      "id": "sm-04-setup",
+      "name": "الإعداد",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        180,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "sm-04-cond",
+              "leftValue": "={{ $json.demo }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "sm-04-if",
+      "name": "في وضع تجربة؟",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        410,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const today=DateTime.now().setZone('Africa/Cairo').startOf('day');\nconst shift=n=>today.plus({days:n}).toISODate();\nconst tests=[{json:{caseName:'حالة مستحقة',rows:[{'الصنف':'زيت ١ لتر','الكمية بالنظام':120,'الكمية الفعلية':112,'سعر التكلفة':65},{'الصنف':'سكر ١ كجم','الكمية بالنظام':200,'الكمية الفعلية':198,'سعر التكلفة':30},{'الصنف':'شاي ٢٥٠ جم','الكمية بالنظام':80,'الكمية الفعلية':70,'سعر التكلفة':48}]}},{json:{caseName:'يوم من غير حالات',rows:[{'الصنف':'سكر ١ كجم','الكمية بالنظام':200,'الكمية الفعلية':199,'سعر التكلفة':30}]}},{json:{caseName:'جدول فاضي',rows:[]}}];\nconst choices={full:0,quiet:1,empty:2};\nconst mode=$('الإعداد').first().json.demoCase;\nif(!Object.keys(choices).includes(mode))throw new Error('اختار full أو quiet أو empty في الإعداد.');\nreturn [tests[choices[mode]]];"
+      },
+      "id": "sm-04-fixtures",
+      "name": "بيانات تجربة",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        630,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $json.sheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $json.tab }}",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "sm-04-sheet",
+      "name": "قراءة شيت جوجل",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        630,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const today=DateTime.now().setZone('Africa/Cairo').startOf('day');\nconst config=$('الإعداد').first().json;\nconst keys=[\"الصنف\", \"الكمية بالنظام\", \"الكمية الفعلية\", \"سعر التكلفة\"];\nconst req=[\"الصنف\", \"الكمية بالنظام\", \"الكمية الفعلية\", \"سعر التكلفة\"];\nconst norm=x=>String(x??'').trim().replace(/[٠-٩]/g,ch=>'٠١٢٣٤٥٦٧٨٩'.indexOf(ch)).replace('٫','.');\nconst num=x=>{const s=norm(x);return /^-?\\d+(?:\\.\\d+)?$/.test(s)?Number(s):NaN;};\nconst dateOf=x=>{const s=norm(x);if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(s))return null;const d=DateTime.fromISO(s,{zone:'Africa/Cairo'});return d.isValid?d:null;};\nconst daysFrom=x=>{const d=dateOf(x);return d?Math.round(d.diff(today,'days').days):NaN;};\nfunction detect(r){\nconst sys=num(r['الكمية بالنظام']),real=num(r['الكمية الفعلية']),cost=num(r['سعر التكلفة']);\nif([sys,real,cost].some(x=>Number.isNaN(x)))return null;\nconst diff=sys-real;if(diff<=0)return null;\nconst value=Math.round(diff*cost*100)/100;\nif(value<config.minValue)return null;\nreturn {الصنف:r['الصنف'],فرق_كمية:diff,قيمة_الفرق:value};\n}\nfunction report(input){\nconst rows=input.filter(r=>Object.keys(r).some(k=>k!=='row_number'&&norm(r[k])));\nif(rows.length && !keys.every(k=>Object.keys(rows[0]).includes(k)))throw new Error('عناوين أعمدة الشيت مش مطابقة للمكتوب في الملاحظة.');\nconst ignored=rows.filter(r=>!req.every(k=>norm(r[k]))).length;\nconst result=rows.filter(r=>req.every(k=>norm(r[k]))).map(detect).filter(Boolean);\nresult.sort((a,b)=>b.قيمة_الفرق-a.قيمة_الفرق);const extra={إجمالي_قيمة_الفاقد:Math.round(result.reduce((s,x)=>s+x.قيمة_الفرق,0)*100)/100};\nconst message=result.length? 'عدد الحالات: '+result.length+' / '+\"أصناف فيها فرق جرد\" : ignored ? 'مفيش حالات مؤكدة؛ فيه صفوف ناقصة محتاجة مراجعة.' : rows.length ? \"مفيش فروق جرد فوق الحد المكتوب.\" : 'الشيت فاضي: مفيش صفوف للمراجعة.';\nreturn {تقرير:message,عدد:result.length,صفوف_ناقصة:ignored,...extra,قايمة:result.slice(0,100),صفوف_معروضة_بحد_أقصى:100};\n}\nif(config.demo){return $input.all().map(item=>({json:{وضع:'تجربة',حالة_الاختبار:item.json.caseName,...report(item.json.rows)}}));}\nif (!$('قراءة شيت جوجل').isExecuted) throw new Error('افتح نود قراءة شيت جوجل واربط الحساب الأول.');\nreturn [{json:{وضع:'قراءة الشيت',...report($input.all().map(i=>i.json))}}];"
+      },
+      "id": "sm-04-result",
+      "name": "النتيجة",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        850,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## ١. فرق الجرد والفاقد\nالجرد بيطلع أقل من النظام من غير تفسير.\nفقد في البضاعة من غير ما حد يعرف سببه.\n\n**الناتج:** الأصناف اللي فيها فرق بين النظام والجرد الفعلي وقيمة الفرق. التقرير يظهر في «النتيجة». لا إرسال خارجي ولا تعديل للشيت.\n\n## ٢. التجربة من غير حساب\n1. سيب وضع التجربة شغال و«قراءة شيت جوجل» مقفولة.\n2. اضغط Execute workflow (تشغيل تجربة) وافتح «النتيجة».\n3. غيّر demoCase إلى quiet (يوم عادي) أو empty (شيت فاضي) وجرّب تاني.",
+        "height": 520,
+        "width": 570,
+        "color": 4
+      },
+      "id": "sm-04-note1",
+      "name": "اقرأ الأول",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -530
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## ٣. التوصيل الحقيقي\n**محتاج إيه؟** حساب جوجل عندك وآيدي الشيت واسم التاب. وضع التجربة مش محتاج حساب أو مفتاح.\n\n**فيه حاجة بفلوس؟ لأ.** مفيش نود مدفوعة ولا ذكاء اصطناعي؛ قراءة الشيت ضمن حدود خدمة جوجل، من غير اشتراك إضافي.\n\n**حساب جوجل:** في «قراءة شيت جوجل» اختر اعتماد Google Sheets OAuth2 عندك.\n\n**آيدي الشيت:** في «الإعداد» استبدل PUT_SHEET_ID_HERE بالجزء بين /d/ و /edit من رابط الشيت.\n\n**اسم التاب:** الجرد في «الإعداد» أو تاب بنفس الاسم.\n\n**أول صف في التاب:** الصنف، الكمية بالنظام، الكمية الفعلية، سعر التكلفة. التواريخ نص بصيغة YYYY-MM-DD والأرقام بدون عملة.\n\n**الإعداد:** minValue = 50 جنيه (أقل قيمة تتنبه عليها).\n\n1. شغّل نود القراءة وخلّي demo = false في «الإعداد».\n2. جرّب بشيت فيه صف وهمي أولًا. افتح «النتيجة» وتأكد إنه ظهر.\n3. الورك فلو يفضل غير مفعّل لحد قرارك. لو فعّلته، بيعمل تقرير أسبوعي يوم السبت ٩ صباحًا بتوقيت القاهرة.",
+        "height": 610,
+        "width": 570,
+        "color": 5
+      },
+      "id": "sm-04-note2",
+      "name": "طريقة التوصيل",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        570,
+        -570
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 🚀 ابدئي من هنا\n\n**تجربة دلوقتي (من غير أي حساب):** دوسي Execute workflow وافتحي «النتيجة».\n\n---\n### التشغيل الحقيقي — ٣ خطوات بس\n\n**١) الشيت:** اعملي شيت جوجل فيه تاب اسمه «الجرد»\nوأول صف فيه الأعمدة دي بالظبط:\nالصنف · الكمية بالنظام · الكمية الفعلية · سعر التكلفة\n\n**٢) اللينك:** افتحي نود «الإعداد» والصقي لينك الشيت مكان PUT_SHEET_ID_HERE، واحفظي.\n\n**٣) دوسي Publish** من فوق. وهيشتغل لوحده: تقرير أسبوعي يوم السبت ٩ صباحًا.\n\n---\n**أول مرة بس:** افتحي نود «قراءة شيت جوجل» واربطي حساب جوجل.\n\n**عايزة توقفيه؟** Unpublish من نفس المكان.\n\nلو ملاحظة تانية هنا قالت «غيّري demo» أو «فعّلي نود القراءة»، تجاهليها: بقوا أوتوماتيك.",
+        "height": 620,
+        "width": 440,
+        "color": 4
+      },
+      "id": "23d11daa-d688-475b-bc18-7bb400acd177",
+      "name": "🚀 ابدئي من هنا",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -540,
+        -570
+      ]
     }
-   },
-   "id": "sm-04-trig-sched",
-   "name": "تقرير أسبوعي يوم السبت ٩ صباحًا",
-   "type": "n8n-nodes-base.scheduleTrigger",
-   "typeVersion": 1.2,
-   "position": [
-    -40,
-    120
-   ]
-  },
-  {
-   "parameters": {
-    "mode": "runOnceForAllItems",
-    "jsCode": "const demo=true;\nconst demoCase='full'; // full: حالة مستحقة / quiet: حالة عادية / empty: شيت فاضي\nconst sheetId='PUT_SHEET_ID_HERE';\nconst tab=\"الجرد\";\nconst minValue=50; const limit=200;\nif(!demo && !/^[A-Za-z0-9_-]{15,}$/.test(sheetId.startsWith('PUT_')?'':sheetId)) throw new Error('حط آيدي شيت جوجل في نود الإعداد قبل تشغيل البيانات الحقيقية.');\nif(!tab.trim())throw new Error('راجع اسم التاب في نود الإعداد.');\nreturn [{json:{demo,demoCase,sheetId,tab,minValue,limit}}];"
-   },
-   "id": "sm-04-setup",
-   "name": "الإعداد",
-   "type": "n8n-nodes-base.code",
-   "typeVersion": 2,
-   "position": [
-    180,
-    40
-   ]
-  },
-  {
-   "parameters": {
-    "conditions": {
-     "options": {
-      "caseSensitive": true,
-      "leftValue": "",
-      "typeValidation": "strict",
-      "version": 2
-     },
-     "conditions": [
-      {
-       "id": "sm-04-cond",
-       "leftValue": "={{ $json.demo }}",
-       "rightValue": "",
-       "operator": {
-        "type": "boolean",
-        "operation": "true",
-        "singleValue": true
-       }
-      }
-     ],
-     "combinator": "and"
+  ],
+  "connections": {
+    "تجربة يدوي": {
+      "main": [
+        [
+          {
+            "node": "الإعداد",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
-    "options": {}
-   },
-   "id": "sm-04-if",
-   "name": "في وضع تجربة؟",
-   "type": "n8n-nodes-base.if",
-   "typeVersion": 2.2,
-   "position": [
-    410,
-    40
-   ]
-  },
-  {
-   "parameters": {
-    "mode": "runOnceForAllItems",
-    "jsCode": "const today=DateTime.now().setZone('Africa/Cairo').startOf('day');\nconst shift=n=>today.plus({days:n}).toISODate();\nconst tests=[{json:{caseName:'حالة مستحقة',rows:[{'الصنف':'زيت ١ لتر','الكمية بالنظام':120,'الكمية الفعلية':112,'سعر التكلفة':65},{'الصنف':'سكر ١ كجم','الكمية بالنظام':200,'الكمية الفعلية':198,'سعر التكلفة':30},{'الصنف':'شاي ٢٥٠ جم','الكمية بالنظام':80,'الكمية الفعلية':70,'سعر التكلفة':48}]}},{json:{caseName:'يوم من غير حالات',rows:[{'الصنف':'سكر ١ كجم','الكمية بالنظام':200,'الكمية الفعلية':199,'سعر التكلفة':30}]}},{json:{caseName:'جدول فاضي',rows:[]}}];\nconst choices={full:0,quiet:1,empty:2};\nconst mode=$('الإعداد').first().json.demoCase;\nif(!Object.keys(choices).includes(mode))throw new Error('اختار full أو quiet أو empty في الإعداد.');\nreturn [tests[choices[mode]]];"
-   },
-   "id": "sm-04-fixtures",
-   "name": "بيانات تجربة",
-   "type": "n8n-nodes-base.code",
-   "typeVersion": 2,
-   "position": [
-    630,
-    -40
-   ]
-  },
-  {
-   "parameters": {
-    "operation": "read",
-    "documentId": {
-     "__rl": true,
-     "value": "={{ $json.sheetId }}",
-     "mode": "id"
+    "تقرير أسبوعي يوم السبت ٩ صباحًا": {
+      "main": [
+        [
+          {
+            "node": "الإعداد",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
-    "sheetName": {
-     "__rl": true,
-     "value": "={{ $json.tab }}",
-     "mode": "name"
+    "الإعداد": {
+      "main": [
+        [
+          {
+            "node": "في وضع تجربة؟",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
-    "options": {}
-   },
-   "id": "sm-04-sheet",
-   "name": "قراءة شيت جوجل",
-   "type": "n8n-nodes-base.googleSheets",
-   "typeVersion": 4.5,
-   "position": [
-    630,
-    120
-   ],
-   "disabled": true
+    "في وضع تجربة؟": {
+      "main": [
+        [
+          {
+            "node": "بيانات تجربة",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "قراءة شيت جوجل",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "بيانات تجربة": {
+      "main": [
+        [
+          {
+            "node": "النتيجة",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "قراءة شيت جوجل": {
+      "main": [
+        [
+          {
+            "node": "النتيجة",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
   },
-  {
-   "parameters": {
-    "mode": "runOnceForAllItems",
-    "jsCode": "const today=DateTime.now().setZone('Africa/Cairo').startOf('day');\nconst config=$('الإعداد').first().json;\nconst keys=[\"الصنف\", \"الكمية بالنظام\", \"الكمية الفعلية\", \"سعر التكلفة\"];\nconst req=[\"الصنف\", \"الكمية بالنظام\", \"الكمية الفعلية\", \"سعر التكلفة\"];\nconst norm=x=>String(x??'').trim().replace(/[٠-٩]/g,ch=>'٠١٢٣٤٥٦٧٨٩'.indexOf(ch)).replace('٫','.');\nconst num=x=>{const s=norm(x);return /^-?\\d+(?:\\.\\d+)?$/.test(s)?Number(s):NaN;};\nconst dateOf=x=>{const s=norm(x);if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(s))return null;const d=DateTime.fromISO(s,{zone:'Africa/Cairo'});return d.isValid?d:null;};\nconst daysFrom=x=>{const d=dateOf(x);return d?Math.round(d.diff(today,'days').days):NaN;};\nfunction detect(r){\nconst sys=num(r['الكمية بالنظام']),real=num(r['الكمية الفعلية']),cost=num(r['سعر التكلفة']);\nif([sys,real,cost].some(x=>Number.isNaN(x)))return null;\nconst diff=sys-real;if(diff<=0)return null;\nconst value=Math.round(diff*cost*100)/100;\nif(value<config.minValue)return null;\nreturn {الصنف:r['الصنف'],فرق_كمية:diff,قيمة_الفرق:value};\n}\nfunction report(input){\nconst rows=input.filter(r=>Object.keys(r).some(k=>k!=='row_number'&&norm(r[k])));\nif(rows.length && !keys.every(k=>Object.keys(rows[0]).includes(k)))throw new Error('عناوين أعمدة الشيت مش مطابقة للمكتوب في الملاحظة.');\nconst ignored=rows.filter(r=>!req.every(k=>norm(r[k]))).length;\nconst result=rows.filter(r=>req.every(k=>norm(r[k]))).map(detect).filter(Boolean);\nresult.sort((a,b)=>b.قيمة_الفرق-a.قيمة_الفرق);const extra={إجمالي_قيمة_الفاقد:Math.round(result.reduce((s,x)=>s+x.قيمة_الفرق,0)*100)/100};\nconst message=result.length? 'عدد الحالات: '+result.length+' / '+\"أصناف فيها فرق جرد\" : ignored ? 'مفيش حالات مؤكدة؛ فيه صفوف ناقصة محتاجة مراجعة.' : rows.length ? \"مفيش فروق جرد فوق الحد المكتوب.\" : 'الشيت فاضي: مفيش صفوف للمراجعة.';\nreturn {تقرير:message,عدد:result.length,صفوف_ناقصة:ignored,...extra,قايمة:result.slice(0,100),صفوف_معروضة_بحد_أقصى:100};\n}\nif(config.demo){return $input.all().map(item=>({json:{وضع:'تجربة',حالة_الاختبار:item.json.caseName,...report(item.json.rows)}}));}\nif (!$('قراءة شيت جوجل').isExecuted) throw new Error('افتح نود قراءة شيت جوجل واربط الحساب الأول.');\nreturn [{json:{وضع:'قراءة الشيت',...report($input.all().map(i=>i.json))}}];"
-   },
-   "id": "sm-04-result",
-   "name": "النتيجة",
-   "type": "n8n-nodes-base.code",
-   "typeVersion": 2,
-   "position": [
-    850,
-    40
-   ]
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
   },
-  {
-   "parameters": {
-    "content": "## ١. فرق الجرد والفاقد\nالجرد بيطلع أقل من النظام من غير تفسير.\nفقد في البضاعة من غير ما حد يعرف سببه.\n\n**الناتج:** الأصناف اللي فيها فرق بين النظام والجرد الفعلي وقيمة الفرق. التقرير يظهر في «النتيجة». لا إرسال خارجي ولا تعديل للشيت.\n\n## ٢. التجربة من غير حساب\n1. سيب وضع التجربة شغال و«قراءة شيت جوجل» مقفولة.\n2. اضغط Execute workflow (تشغيل تجربة) وافتح «النتيجة».\n3. غيّر demoCase إلى quiet (يوم عادي) أو empty (شيت فاضي) وجرّب تاني.",
-    "height": 520,
-    "width": 570,
-    "color": 4
-   },
-   "id": "sm-04-note1",
-   "name": "اقرأ الأول",
-   "type": "n8n-nodes-base.stickyNote",
-   "typeVersion": 1,
-   "position": [
-    -40,
-    -530
-   ]
-  },
-  {
-   "parameters": {
-    "content": "## ٣. التوصيل الحقيقي\n**محتاج إيه؟** حساب جوجل عندك وآيدي الشيت واسم التاب. وضع التجربة مش محتاج حساب أو مفتاح.\n\n**فيه حاجة بفلوس؟ لأ.** مفيش نود مدفوعة ولا ذكاء اصطناعي؛ قراءة الشيت ضمن حدود خدمة جوجل، من غير اشتراك إضافي.\n\n**حساب جوجل:** في «قراءة شيت جوجل» اختر اعتماد Google Sheets OAuth2 عندك.\n\n**آيدي الشيت:** في «الإعداد» استبدل PUT_SHEET_ID_HERE بالجزء بين /d/ و /edit من رابط الشيت.\n\n**اسم التاب:** الجرد في «الإعداد» أو تاب بنفس الاسم.\n\n**أول صف في التاب:** الصنف، الكمية بالنظام، الكمية الفعلية، سعر التكلفة. التواريخ نص بصيغة YYYY-MM-DD والأرقام بدون عملة.\n\n**الإعداد:** minValue = 50 جنيه (أقل قيمة تتنبه عليها).\n\n1. شغّل نود القراءة وخلّي demo = false في «الإعداد».\n2. جرّب بشيت فيه صف وهمي أولًا. افتح «النتيجة» وتأكد إنه ظهر.\n3. الورك فلو يفضل غير مفعّل لحد قرارك. لو فعّلته، بيعمل تقرير أسبوعي يوم السبت ٩ صباحًا بتوقيت القاهرة.",
-    "height": 610,
-    "width": 570,
-    "color": 5
-   },
-   "id": "sm-04-note2",
-   "name": "طريقة التوصيل",
-   "type": "n8n-nodes-base.stickyNote",
-   "typeVersion": 1,
-   "position": [
-    570,
-    -570
-   ]
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
   }
- ],
- "connections": {
-  "تجربة يدوي": {
-   "main": [
-    [
-     {
-      "node": "الإعداد",
-      "type": "main",
-      "index": 0
-     }
-    ]
-   ]
-  },
-  "تقرير أسبوعي يوم السبت ٩ صباحًا": {
-   "main": [
-    [
-     {
-      "node": "الإعداد",
-      "type": "main",
-      "index": 0
-     }
-    ]
-   ]
-  },
-  "الإعداد": {
-   "main": [
-    [
-     {
-      "node": "في وضع تجربة؟",
-      "type": "main",
-      "index": 0
-     }
-    ]
-   ]
-  },
-  "في وضع تجربة؟": {
-   "main": [
-    [
-     {
-      "node": "بيانات تجربة",
-      "type": "main",
-      "index": 0
-     }
-    ],
-    [
-     {
-      "node": "قراءة شيت جوجل",
-      "type": "main",
-      "index": 0
-     }
-    ]
-   ]
-  },
-  "بيانات تجربة": {
-   "main": [
-    [
-     {
-      "node": "النتيجة",
-      "type": "main",
-      "index": 0
-     }
-    ]
-   ]
-  },
-  "قراءة شيت جوجل": {
-   "main": [
-    [
-     {
-      "node": "النتيجة",
-      "type": "main",
-      "index": 0
-     }
-    ]
-   ]
-  }
- },
- "active": false,
- "settings": {
-  "executionOrder": "v1"
- },
- "pinData": {},
- "meta": {
-  "templateCredsSetupCompleted": false
- }
 }

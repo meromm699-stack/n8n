@@ -41,7 +41,7 @@
       "typeVersion": 2,
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const demo=true;\nconst demoCase='full'; // full: حالة مستحقة / quiet: حالة عادية / empty: شيت فاضي\nconst sheetId='PUT_SHEET_ID_HERE';\nconst tab=\"التكاليف\";\nconst limit=10;\nif(!demo && !/^[A-Za-z0-9_-]{15,}$/.test(sheetId.startsWith('PUT_')?'':sheetId)) throw new Error('حط آيدي شيت جوجل في نود الإعداد قبل تشغيل البيانات الحقيقية.');\nif(!Number.isFinite(limit)||limit<=0||!tab.trim())throw new Error('راجع اسم التاب وحد التنبيه في نود الإعداد.');\nreturn [{json:{demo,demoCase,sheetId,tab,limit}}];"
+        "jsCode": "// ⬇️ الصقي لينك شيت جوجل بين العلامتين (بدل PUT_SHEET_ID_HERE) — ده الحاجة الوحيدة اللي بتتغير\nconst sheetLink='PUT_SHEET_ID_HERE';\n// من هنا وتحت أوتوماتيك: طول ما مفيش لينك بيشتغل ببيانات تجربة، ولما تحطيه بيقرا الشيت بتاعك\nconst sheetId=(sheetLink.match(/\\/d\\/([A-Za-z0-9_-]+)/)||[])[1]||sheetLink.trim();\nconst demo=sheetId.startsWith('PUT_');\nconst demoCase='full'; // full: حالة مستحقة / quiet: حالة عادية / empty: شيت فاضي\nconst tab=\"التكاليف\";\nconst limit=10;\nif(!demo && !/^[A-Za-z0-9_-]{15,}$/.test(sheetId.startsWith('PUT_')?'':sheetId)) throw new Error('حط آيدي شيت جوجل في نود الإعداد قبل تشغيل البيانات الحقيقية.');\nif(!Number.isFinite(limit)||limit<=0||!tab.trim())throw new Error('راجع اسم التاب وحد التنبيه في نود الإعداد.');\nreturn [{json:{demo,demoCase,sheetId,tab,limit}}];"
       },
       "position": [
         180,
@@ -119,7 +119,6 @@
         630,
         120
       ],
-      "disabled": true,
       "alwaysOutputData": true
     },
     {
@@ -165,6 +164,22 @@
       },
       "position": [
         570,
+        -570
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 🚀 ابدئي من هنا\n\n**تجربة دلوقتي (من غير أي حساب):** دوسي Execute workflow وافتحي «النتيجة».\n\n---\n### التشغيل الحقيقي — ٣ خطوات بس\n\n**١) الشيت:** اعملي شيت جوجل فيه تاب اسمه «التكاليف»\nوأول صف فيه الأعمدة دي بالظبط:\nبند التكلفة · التكلفة الحالية · التكلفة المرجعية\n\n**٢) اللينك:** افتحي نود «الإعداد» والصقي لينك الشيت مكان PUT_SHEET_ID_HERE، واحفظي.\n\n**٣) دوسي Publish** من فوق. وهيشتغل لوحده: تقرير يومي ٩ صباحًا.\n\n---\n**أول مرة بس:** افتحي نود «قراءة شيت جوجل» واربطي حساب جوجل.\n\n**عايزة توقفيه؟** Unpublish من نفس المكان.\n\nلو ملاحظة تانية هنا قالت «غيّري demo» أو «فعّلي نود القراءة»، تجاهليها: بقوا أوتوماتيك.",
+        "height": 620,
+        "width": 440,
+        "color": 4
+      },
+      "id": "cf94e3a6-1fd0-42b4-a982-a18add77ebe0",
+      "name": "🚀 ابدئي من هنا",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -540,
         -570
       ]
     }
