@@ -236,3 +236,17 @@ details.more > summary{cursor:pointer;font-weight:700;font-size:15px;color:var(-
 .hunter-price span{min-width:110px;font-weight:700}
 .hunter-price input{width:110px;min-height:44px;padding:6px;border:1px solid var(--line);border-radius:8px;font:inherit}
 .hunter-leads li{margin:8px 0;line-height:1.7}
+
+/* ===== تبويبات الأقسام (إضافة فقط) ===== */
+.tabbar{display:flex;gap:8px;max-width:1040px;margin:0 auto;padding:12px 24px 10px;position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line)}
+.tabbar .tab{flex:1;min-height:46px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;font-weight:700;font-size:15px;cursor:pointer}
+.tabbar .tab[aria-selected="true"]{background:var(--brand);border-color:var(--brand);color:#fff}
+.tabbar .tab:focus-visible{outline:3px solid var(--brand-soft);outline-offset:2px}
+@media (max-width:720px){.tabbar{padding:10px 12px 8px;gap:6px}.tabbar .tab{font-size:13.5px;padding:8px 4px}}
+body[data-tab="hunter"] #home-view,body[data-tab="hunter"] #activity-view,body[data-tab="hunter"] #generator-view,body[data-tab="hunter"] #clinic-app,
+body[data-tab="clinic"] #home-view,body[data-tab="clinic"] #activity-view,body[data-tab="clinic"] #generator-view,body[data-tab="clinic"] #hunter,
+body[data-tab="gen"] #hunter,body[data-tab="gen"] #clinic-app{display:none!important}
+
+.srv-box{border:1px solid var(--line);background:var(--brand-soft);border-radius:12px;padding:12px 14px;margin:12px 0}
+.srv-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.srv-row input{flex:1;min-width:220px;min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;font:inherit}

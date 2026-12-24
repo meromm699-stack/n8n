@@ -60,6 +60,7 @@ function display(){
  const pool=records.filter(r=>r.activity===current);
  const items=pool.filter(r=>filter.value==='all'||r.paid===(filter.value==='paid'));
  $('gym-count').textContent=items.length.toLocaleString('ar-EG')+' حل';
+ srvBox();
  const list=$('gym-items'); list.replaceChildren();
  const G=window.WF_GUIDES||{};
  items.forEach(row=>{
@@ -105,10 +106,34 @@ function display(){
    body.append(make('p','اسم الورك فلو: '+row.name),make('p','بيانات الشيت المطلوبة: '+row.data),make('p','في التجربة: '+row.example+'.','gym-example'));
    body.append(make('p','ده مدفوع. الوصف والبيانات جاهزين، والشرح الكامل وملف الورك فلو لسه بيتجهزوا — مش جاهزين للبيع دلوقتي.','gym-small'));
   }
-  if(row.json&&!row.paid){const actions=make('div',null,'gym-actions');actions.append(link('نزّل ملف n8n',row.json,true));if(row.pdf){actions.append(link('طريقة التركيب (PDF)',row.pdf,false));}body.append(actions,make('p','الملف للتنزيل والاستيراد. مفيش رابط مباشر على السرفر لسه.','gym-small'));}
+  if(row.json&&!row.paid){const actions=make('div',null,'gym-actions');actions.append(link('نزّل ملف n8n',row.json,true));if(row.pdf){actions.append(link('طريقة التركيب (PDF)',row.pdf,false));}const sl=srvLink(row.name);
+   const open=make('a','افتحيه على السيرفر','gym-link'); open.target='_blank'; open.rel='noopener'; if(sl){open.href=sl;}else{open.href='#';open.addEventListener('click',e=>{e.preventDefault();const b=$('srv-box');if(b)b.scrollIntoView({block:'center'});alert('اكتبي عنوان السيرفر فوق الأول.');});}
+   const cp=make('button','انسخي الاسم','gym-link'); cp.type='button'; cp.addEventListener('click',()=>{try{navigator.clipboard.writeText(row.name);}catch(e){} cp.textContent='اتنسخ ✓';});
+   actions.append(open,cp);
+   body.append(actions,make('p','الملف للتنزيل والاستيراد. بعد ما تستورديه على السيرفر، زرار «افتحيه على السيرفر» بيدوّر عليه بالاسم، والاسم متنسخ لو احتجتيه في البحث.','gym-small'));}
   else if(!row.paid){body.append(make('p','معاينة. رابط الوصول والتخصيص مش متاحين من الصفحة دي.','gym-small'));}
   d.append(body);list.append(d);
  });
+}
+
+
+/* ===== لينك الحل على سيرفر n8n بتاعك (العنوان بيتحفظ في جهازك بس، مش في الكود) ===== */
+function srvGet(){try{return (localStorage.getItem('wf_server')||'').trim();}catch(e){return '';}}
+function srvSet(v){try{if(v)localStorage.setItem('wf_server',v);else localStorage.removeItem('wf_server');}catch(e){}}
+function srvClean(v){v=(v||'').trim().replace(/\/+$/,'');if(!v)return '';if(!/^https?:\/\//i.test(v))v='https://'+v;try{const u=new URL(v);return u.origin;}catch(e){return '';}}
+function srvLink(name){const b=srvGet();return b?b+'/home/workflows?search='+encodeURIComponent(name):'';}
+function srvBox(){
+ let box=$('srv-box'); if(box)return box;
+ box=make('div',null,'srv-box'); box.id='srv-box';
+ box.append(make('b','عنوان سيرفر n8n بتاعك'),make('span',' — بيتحفظ في جهازك بس، ومفيش باسورد ولا مفاتيح هنا.','gym-small'));
+ const row=make('div',null,'srv-row');
+ const inp=document.createElement('input'); inp.type='url'; inp.placeholder='مثال: https://your-n8n.example.com'; inp.value=srvGet(); inp.setAttribute('aria-label','عنوان سيرفر n8n'); inp.dir='ltr';
+ const save=make('button','احفظي','gym-link'); save.type='button';
+ const msg=make('span','','gym-small'); msg.setAttribute('role','status');
+ save.addEventListener('click',()=>{const v=srvClean(inp.value); if(!inp.value.trim()){srvSet('');msg.textContent='اتمسح العنوان.';}else if(!v){msg.textContent='العنوان مش مظبوط. اكتبيه زي المثال.';return;}else{srvSet(v);inp.value=v;msg.textContent='اتحفظ ✓';} display();});
+ row.append(inp,save,msg); box.append(row);
+ const list=$('gym-items'); list.parentNode.insertBefore(box,list);
+ return box;
 }
 
 function show(view){
