@@ -1,5 +1,5 @@
 /* دليل لينكات الورك فلو — كل ورك فلو على السيرفر باسمه ولينكه المباشر.
-   مفيش هنا أي باسورد ولا مفتاح ولا رابط ويب هوك. اللينك بيتبني من عنوان السيرفر المتخزن في جهازك بس. */
+   مفيش هنا أي باسورد ولا مفتاح ولا رابط ويب هوك. اللينك بيتبني من عنوان السيرفر، والدخول بالباسورد على السيرفر نفسه. */
 (function () {
   'use strict';
   /* [المعرّف، منشور؟ ١/٠، الاسم] — اتجمعت من السيرفر بتاريخ ٢٤-١٢-٢٠٢٦ (٢٧٦ ورك فلو غير مؤرشف) */
@@ -30,7 +30,9 @@
     return DATA.filter(function (w) { return g.test(w) && (!q || norm(w[2]).indexOf(q) !== -1); });
   }
   function counts() { var o = {}; GROUPS.forEach(function (g) { o[g.key] = DATA.filter(g.test).length; }); return o; }
-  function srvGet() { try { return (localStorage.getItem('wf_server') || '').trim(); } catch (e) { return ''; } }
+  /* عنوان السيرفر ثابت هنا بطلب مروة عشان ما يتمسحش. عنوان بس، والدخول بالباسورد على السيرفر نفسه */
+  var SRV = 'https://server10.ahmedelserafy.com';
+  function srvGet() { try { return (localStorage.getItem('wf_server') || '').trim() || SRV; } catch (e) { return SRV; } }
   function srvSet(v) { try { if (v) localStorage.setItem('wf_server', v); else localStorage.removeItem('wf_server'); } catch (e) {} try { window.dispatchEvent(new Event('wf-server')); } catch (e) {} }
   function srvClean(v) { v = (v || '').trim().replace(/\/+$/, ''); if (!v) return ''; if (!/^https?:\/\//i.test(v)) v = 'https://' + v; try { return new URL(v).origin; } catch (e) { return ''; } }
   function linkFor(w) { var b = srvGet(); return b ? b + '/workflow/' + encodeURIComponent(w[0]) : ''; }
@@ -49,7 +51,7 @@
   root.innerHTML =
     '<div class="step-head"><span class="step-num">🔗</span><h2>دليل اللينكات</h2></div>' +
     '<p class="muted">كل ورك فلو على السيرفر باسمه ولينكه المباشر. دوري بالاسم أو اختاري مجموعة.</p>' +
-    '<div class="srv-box" id="ld-srv"><b>عنوان سيرفر n8n بتاعك</b> <span class="gym-small">— بيتحفظ في جهازك بس، ومفيش باسورد ولا مفاتيح هنا.</span>' +
+    '<div class="srv-box" id="ld-srv"><b>عنوان سيرفر n8n بتاعك</b> <span class="gym-small">— محفوظ جوه التطبيق، ومش محتاجة تكتبيه. ومفيش باسورد ولا مفاتيح هنا.</span>' +
       '<div class="srv-row"><input id="ld-srv-in" type="url" dir="ltr" placeholder="مثال: https://your-n8n.example.com" aria-label="عنوان سيرفر n8n">' +
       '<button type="button" class="btn small" id="ld-srv-save">احفظي</button><span class="gym-small" id="ld-srv-msg" role="status"></span></div></div>' +
     '<details class="hunter-details"><summary>أسعارك (مقترحة، غيّريها براحتك)</summary>' + Object.keys(TIERS).map(function (k) { return '<p class="gym-price"><b>' + TIERS[k].label + '</b> <input class="gym-price-in" type="number" min="0" step="50" data-lt="' + k + '" aria-label="سعر ' + TIERS[k].label + '"> ج.م</p>'; }).join('') + '<p class="muted">اشتراك الواتساب نفسه على العميل، مش من السعر ده.</p></details>' +
@@ -62,7 +64,7 @@
   var inp = root.querySelector('#ld-srv-in'), msg = root.querySelector('#ld-srv-msg');
   inp.value = srvGet();
   root.querySelector('#ld-srv-save').addEventListener('click', function () {
-    if (!inp.value.trim()) { srvSet(''); msg.textContent = 'اتمسح العنوان.'; }
+    if (!inp.value.trim()) { srvSet(''); inp.value = SRV; msg.textContent = 'رجع لعنوان سيرفرك الأساسي ✓'; }
     else { var v = srvClean(inp.value); if (!v) { msg.textContent = 'العنوان مش مظبوط. اكتبيه زي المثال.'; return; } srvSet(v); inp.value = v; msg.textContent = 'اتحفظ ✓'; }
     render();
   });

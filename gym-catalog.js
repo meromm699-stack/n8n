@@ -120,8 +120,9 @@ function display(){
 }
 
 
-/* ===== لينك الحل على سيرفر n8n بتاعك (العنوان بيتحفظ في جهازك بس، مش في الكود) ===== */
-function srvGet(){try{return (localStorage.getItem('wf_server')||'').trim();}catch(e){return '';}}
+/* ===== لينك الحل على سيرفر n8n بتاعك (العنوان ثابت في الكود بطلب مروة، وتقدر تغيّره على جهازها) ===== */
+const SRV='https://server10.ahmedelserafy.com';
+function srvGet(){try{return (localStorage.getItem('wf_server')||'').trim()||SRV;}catch(e){return SRV;}}
 function srvSet(v){try{if(v)localStorage.setItem('wf_server',v);else localStorage.removeItem('wf_server');}catch(e){} try{window.dispatchEvent(new Event('wf-server'));}catch(e){}}
 /* العنوان بيتحفظ مرة واحدة: أي مكان يتغيّر فيه، الباقي يتحدّث فورًا */
 function srvSync(){const i=document.querySelector('#srv-box input');if(i)i.value=srvGet();try{if(current&&!activityView.hidden)display();}catch(e){}}
@@ -146,12 +147,12 @@ window.addEventListener('wf-price',()=>{document.querySelectorAll('.gym-price-in
 function srvBox(){
  let box=$('srv-box'); if(box)return box;
  box=make('div',null,'srv-box'); box.id='srv-box';
- box.append(make('b','عنوان سيرفر n8n بتاعك'),make('span',' — بيتحفظ في جهازك بس، ومفيش باسورد ولا مفاتيح هنا.','gym-small'));
+ box.append(make('b','عنوان سيرفر n8n بتاعك'),make('span',' — محفوظ جوه التطبيق، ومش محتاجة تكتبيه. ومفيش باسورد ولا مفاتيح هنا.','gym-small'));
  const row=make('div',null,'srv-row');
  const inp=document.createElement('input'); inp.type='url'; inp.placeholder='مثال: https://your-n8n.example.com'; inp.value=srvGet(); inp.setAttribute('aria-label','عنوان سيرفر n8n'); inp.dir='ltr';
  const save=make('button','احفظي','gym-link'); save.type='button';
  const msg=make('span','','gym-small'); msg.setAttribute('role','status');
- save.addEventListener('click',()=>{const v=srvClean(inp.value); if(!inp.value.trim()){srvSet('');msg.textContent='اتمسح العنوان.';}else if(!v){msg.textContent='العنوان مش مظبوط. اكتبيه زي المثال.';return;}else{srvSet(v);inp.value=v;msg.textContent='اتحفظ ✓';} display();});
+ save.addEventListener('click',()=>{const v=srvClean(inp.value); if(!inp.value.trim()){srvSet('');inp.value=SRV;msg.textContent='رجع لعنوان سيرفرك الأساسي ✓';}else if(!v){msg.textContent='العنوان مش مظبوط. اكتبيه زي المثال.';return;}else{srvSet(v);inp.value=v;msg.textContent='اتحفظ ✓';} display();});
  row.append(inp,save,msg); box.append(row);
  const list=$('gym-items'); list.parentNode.insertBefore(box,list);
  return box;
